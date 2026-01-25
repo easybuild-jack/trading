@@ -53,13 +53,11 @@ import java.util.stream.Collectors;
 @Slf4j
 public class TradeServiceImpl implements TradeService {
 
-    private static final String TRADE_CACHE_NAMESPACE = "Trade";
-    private static final String TRADE_ORDER_PREFIX = "tradingOrder:";
+    private static final String TRADE_CACHE_NAMESPACE = "Trading";
+    private static final String TRADE_TOKEN_PREFIX = "Token:";
 
     @Resource
     private IGoodsInfoApi goodsInfoApi;
-
-    // private IGoodsSkuApi goodsSkuApi;
 
     @Resource
     private IOrderInfoApi orderInfoApi;
@@ -83,13 +81,7 @@ public class TradeServiceImpl implements TradeService {
     public TradePreviewResp previewOrder(TradePreviewReq req) {
         TradePreActionResultVo tradePreActionResultVo = tradePreAction(req.getUserId(), req.getAddressId(), req.getGoodsList(), req.getUserCouponIdList());
         // 构建返回对象
-        return TradePreviewResp.builder().availableCredit(tradePreActionResultVo.getAvailableCredit())
-                .goodsAmount(tradePreActionResultVo.getOrderAmount().getGoodsAmount())
-                .postageAmount(tradePreActionResultVo.getOrderAmount().getPostageAmount())
-                .discountAmount(tradePreActionResultVo.getOrderAmount().getDiscountAmount())
-                .totalAmount(tradePreActionResultVo.getOrderAmount().getTotalAmount())
-                .actualPayAmount(tradePreActionResultVo.getOrderAmount().getActualPayAmount())
-                .tradeToken(IdUtil.fastSimpleUUID()).build();
+        return TradePreviewResp.builder().availableCredit(tradePreActionResultVo.getAvailableCredit()).goodsAmount(tradePreActionResultVo.getOrderAmount().getGoodsAmount()).postageAmount(tradePreActionResultVo.getOrderAmount().getPostageAmount()).discountAmount(tradePreActionResultVo.getOrderAmount().getDiscountAmount()).totalAmount(tradePreActionResultVo.getOrderAmount().getTotalAmount()).actualPayAmount(tradePreActionResultVo.getOrderAmount().getActualPayAmount()).tradeToken(IdUtil.fastSimpleUUID()).build();
     }
 
 
@@ -99,7 +91,7 @@ public class TradeServiceImpl implements TradeService {
         if (EmptyUtil.isEmpty(tradeToken)) {
             throw BEBuilder.exception("交易Token不能为空！");
         }
-        String key = TRADE_ORDER_PREFIX + tradeToken;
+        String key = TRADE_TOKEN_PREFIX + tradeToken;
         if (this.cacheService.existKey(key, TRADE_CACHE_NAMESPACE)) {
             throw BEBuilder.exception("请勿请重复提交！");
         }
@@ -655,7 +647,7 @@ public class TradeServiceImpl implements TradeService {
      */
     private TradeSubmitResp buildSubmitResp(String orderNo, boolean useCredit) {
         // 积分支付：已支付(2)，在线支付：待支付(0)
-        Integer payStatus = useCredit ? 2 : 0;
+        Integer payStatus = useCredit ? PayStatusEnum.PAID.getValue() : PayStatusEnum.WAITING.getValue();
         return TradeSubmitResp.builder().orderNo(orderNo).payStatus(payStatus).build();
     }
 
