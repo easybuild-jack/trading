@@ -378,7 +378,7 @@ public class TradeServiceImpl implements TradeService {
             log.error("锁定库存失败: orderNo={}, msg={}", orderNo, result.getMsg());
             throw BEBuilder.exception(EmptyUtil.isNotEmpty(result.getMsg()) ? result.getMsg() : "锁定库存失败！");
         }
-        log.info("锁定库存成功: orderNo={}, goodsCount={}", orderNo, tradingGoodsVoList.size());
+        log.debug("锁定库存成功: orderNo={}, goodsCount={}", orderNo, tradingGoodsVoList.size());
     }
 
     /**
@@ -395,7 +395,7 @@ public class TradeServiceImpl implements TradeService {
             log.error("实扣库存失败: orderNo={}, msg={}", orderNo, result.getMsg());
             throw BEBuilder.exception(EmptyUtil.isNotEmpty(result.getMsg()) ? result.getMsg() : "实扣库存失败！");
         }
-        log.info("实扣库存成功: orderNo={}, goodsCount={}", orderNo, tradingGoodsVoList.size());
+        log.debug("实扣库存成功: orderNo={}, goodsCount={}", orderNo, tradingGoodsVoList.size());
     }
 
     /**
@@ -411,7 +411,7 @@ public class TradeServiceImpl implements TradeService {
         if (!result.getSuccess()) {
             log.warn("释放库存失败: orderNo={}, msg={}", orderNo, result.getMsg());
         } else {
-            log.info("释放库存成功: orderNo={}, goodsCount={}", orderNo, tradingGoodsVoList.size());
+            log.debug("释放库存成功: orderNo={}, goodsCount={}", orderNo, tradingGoodsVoList.size());
         }
     }
 
@@ -432,7 +432,7 @@ public class TradeServiceImpl implements TradeService {
                 log.error("冻结积分失败: userId={}, bizType={}, bizId={}, changeCase={}, amount={}, msg={}", userId, "TRADE", orderNo, "确认下单-冻结积分", amount, result.getMsg());
                 throw BEBuilder.exception(EmptyUtil.isNotEmpty(result.getMsg()) ? result.getMsg() : "冻结积分失败！");
             }
-            log.info("冻结积分成功: userId={}, bizType={}, bizId={}, changeCase={}, amount={}", userId, "TRADE", orderNo, "确认下单-冻结积分", amount);
+            log.debug("冻结积分成功: userId={}, bizType={}, bizId={}, changeCase={}, amount={}", userId, "TRADE", orderNo, "确认下单-冻结积分", amount);
         } catch (Exception e) {
             log.error("冻结积分异常: userId={}, bizType={}, bizId={}, changeCase={}, amount={}", userId, "TRADE", orderNo, "确认下单-冻结积分", amount, e);
             throw BEBuilder.exception(EmptyUtil.isNotEmpty(e.getMessage()) ? e.getMessage() : "冻结积分失败！");
@@ -455,7 +455,7 @@ public class TradeServiceImpl implements TradeService {
             log.error("实扣积分失败: userId={}, bizType={}, bizId={}, changeCase={}, amount={}, msg={}", userId, "TRADE", orderNo, "确认下单-实扣积分", amount, result.getMsg());
             throw BEBuilder.exception(EmptyUtil.isNotEmpty(result.getMsg()) ? result.getMsg() : "实扣积分失败！");
         }
-        log.info("实扣积分成功: userId={}, bizType={}, bizId={}, changeCase={}, amount={}", userId, "TRADE", orderNo, "确认下单-实扣积分", amount);
+        log.debug("实扣积分成功: userId={}, bizType={}, bizId={}, changeCase={}, amount={}", userId, "TRADE", orderNo, "确认下单-实扣积分", amount);
     }
 
     /**
@@ -473,7 +473,7 @@ public class TradeServiceImpl implements TradeService {
         if (!result.getSuccess()) {
             log.warn("释放积分失败: userId={}, bizType={}, bizId={}, changeCase={}, amount={}, msg={}", userId, "TRADE", orderNo, "下单失败-释放积分", amount, result.getMsg());
         } else {
-            log.info("释放积分成功: userId={}, bizType={}, bizId={}, changeCase={}, amount={}", userId, "TRADE", orderNo, "下单失败-释放积分", amount);
+            log.debug("释放积分成功: userId={}, bizType={}, bizId={}, changeCase={}, amount={}", userId, "TRADE", orderNo, "下单失败-释放积分", amount);
         }
     }
 
@@ -487,17 +487,17 @@ public class TradeServiceImpl implements TradeService {
      */
     private void lockCoupon(String userId, String orderNo, List<String> couponIdList) {
         // 待实现：调用优惠券服务锁定优惠券
-        log.info("冻结优惠券: userId={}, orderNo={}, couponIdList={}", userId, orderNo, couponIdList);
+        log.debug("冻结优惠券: userId={}, orderNo={}, couponIdList={}", userId, orderNo, couponIdList);
     }
 
     private void confirmCoupon(String userId, String orderNo, List<String> couponIdList) {
         // 待实现：调用优惠券服务确认优惠券
-        log.info("确认优惠券: userId={}, orderNo={}, couponIdList={}", userId, orderNo, couponIdList);
+        log.debug("确认优惠券: userId={}, orderNo={}, couponIdList={}", userId, orderNo, couponIdList);
     }
 
     private void releaseCoupon(String userId, String orderNo, List<String> couponIdList) {
         // 待实现：调用优惠券服务释放优惠券
-        log.info("释放优惠券: userId={}, orderNo={}, couponIdList={}", userId, orderNo, couponIdList);
+        log.debug("释放优惠券: userId={}, orderNo={}, couponIdList={}", userId, orderNo, couponIdList);
     }
 
     /**
@@ -538,7 +538,7 @@ public class TradeServiceImpl implements TradeService {
             log.error("创建订单失败: orderNo={}, msg={}", orderNo, result.getMsg());
             throw BEBuilder.exception(EmptyUtil.isNotEmpty(result.getMsg()) ? result.getMsg() : "创建订单失败！");
         }
-        log.info("创建订单成功: orderNo={}, goodsCount={}", orderNo, goodsCount);
+        log.debug("创建订单成功: orderNo={}, goodsCount={}", orderNo, goodsCount);
     }
 
     /**
@@ -635,7 +635,7 @@ public class TradeServiceImpl implements TradeService {
             log.error("回滚订单失败: orderNo={}, msg={}", orderNo, result.getMsg());
             throw BEBuilder.exception(EmptyUtil.isNotEmpty(result.getMsg()) ? result.getMsg() : "回滚订单失败！");
         }
-        log.info("回滚订单: orderNo={}", orderNo);
+        log.debug("回滚订单: orderNo={}", orderNo);
     }
 
     /**
