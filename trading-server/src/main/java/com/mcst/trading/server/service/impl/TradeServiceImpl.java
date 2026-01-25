@@ -1,0 +1,662 @@
+package com.mcst.trading.server.service.impl;
+
+import cn.hutool.core.util.IdUtil;
+import com.mcst.easyfk.cache.api.ICacheService;
+import com.mcst.easyfk.core.builders.BEBuilder;
+import com.mcst.easyfk.core.builders.BRBuilder;
+import com.mcst.easyfk.core.dto.response.BaseResult;
+import com.mcst.easyfk.core.utils.common.EmptyUtil;
+import com.mcst.easyfk.core.utils.common.OrderNoUtil;
+import com.mcst.goods.api.IGoodsInfoApi;
+import com.mcst.goods.api.dto.GoodsInfoDto;
+import com.mcst.goods.api.dto.GoodsSkuDto;
+import com.mcst.goods.api.vo.GoodsStockOptVo;
+import com.mcst.order.api.IOrderInfoApi;
+import com.mcst.order.api.enums.*;
+import com.mcst.order.api.request.CancelOrderReq;
+import com.mcst.order.api.request.CreateOrderReq;
+import com.mcst.order.api.request.OrderGoodsItem;
+import com.mcst.order.api.response.CreateOrderResp;
+import com.mcst.trading.api.IPayApi;
+import com.mcst.trading.api.request.PrePaymentReq;
+import com.mcst.trading.api.request.TradeCannelReq;
+import com.mcst.trading.api.request.TradePreviewReq;
+import com.mcst.trading.api.request.TradeSubmitReq;
+import com.mcst.trading.api.response.TradePreviewResp;
+import com.mcst.trading.api.response.TradeSubmitResp;
+import com.mcst.trading.api.vo.GoodsInfoVo;
+import com.mcst.trading.api.vo.TradeGoods;
+import com.mcst.trading.server.service.TradeService;
+import com.mcst.trading.server.vo.TradePreActionResultVo;
+import com.mcst.trading.server.vo.TradingGoodsVo;
+import com.mcst.trading.server.vo.TradingOrderAmountVo;
+import com.mcst.user.api.IUserAddressApi;
+import com.mcst.user.api.IUserInfoApi;
+import com.mcst.user.api.IUserValueApi;
+import com.mcst.user.api.dto.UserAddressDto;
+import com.mcst.user.api.dto.UserValueDto;
+import com.mcst.user.api.request.UserValueChangeReq;
+import com.mcst.user.api.response.UserInfoResp;
+import jakarta.annotation.Resource;
+import lombok.extern.slf4j.Slf4j;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.stream.Collectors;
+
+/**
+ * 交易聚合服务 - 实现类
+ */
+@Slf4j
+public class TradeServiceImpl implements TradeService {
+
+    private static final String TRADE_CACHE_NAMESPACE = "Trade";
+    private static final String TRADE_ORDER_PREFIX = "tradingOrder:";
+
+    @Resource
+    private IGoodsInfoApi goodsInfoApi;
+
+    // private IGoodsSkuApi goodsSkuApi;
+
+    @Resource
+    private IOrderInfoApi orderInfoApi;
+
+    @Resource
+    private IUserInfoApi userInfoApi;
+
+    @Resource
+    private IUserValueApi userValueApi;
+
+    @Resource
+    private ICacheService cacheService;
+
+    @Resource
+    private IUserAddressApi userAddressApi;
+
+    @Resource
+    private IPayApi payApi;
+
+    @Override
+    public TradePreviewResp previewOrder(TradePreviewReq req) {
+        TradePreActionResultVo tradePreActionResultVo = tradePreAction(req.getUserId(), req.getAddressId(), req.getGoodsList(), req.getUserCouponIdList());
+        // 构建返回对象
+        return TradePreviewResp.builder().availableCredit(tradePreActionResultVo.getAvailableCredit())
+                .goodsAmount(tradePreActionResultVo.getOrderAmount().getGoodsAmount())
+                .postageAmount(tradePreActionResultVo.getOrderAmount().getPostageAmount())
+                .discountAmount(tradePreActionResultVo.getOrderAmount().getDiscountAmount())
+                .totalAmount(tradePreActionResultVo.getOrderAmount().getTotalAmount())
+                .actualPayAmount(tradePreActionResultVo.getOrderAmount().getActualPayAmount())
+                .tradeToken(IdUtil.fastSimpleUUID()).build();
+    }
+
+
+    @Override
+    public TradeSubmitResp submitOrder(TradeSubmitReq req) {
+        String tradeToken = req.getTradeToken();
+        if (EmptyUtil.isEmpty(tradeToken)) {
+            throw BEBuilder.exception("交易Token不能为空！");
+        }
+        String key = TRADE_ORDER_PREFIX + tradeToken;
+        if (this.cacheService.existKey(key, TRADE_CACHE_NAMESPACE)) {
+            throw BEBuilder.exception("请勿请重复提交！");
+        }
+        this.cacheService.cacheObject(key, "1", TRADE_CACHE_NAMESPACE);
+        TradePreActionResultVo tradePreActionResultVo = tradePreAction(req.getUserId(), req.getAddressId(), req.getGoodsList(), req.getUserCouponIdList());
+        TradingOrderAmountVo orderAmount = tradePreActionResultVo.getOrderAmount();
+        BigDecimal availableCredit = tradePreActionResultVo.getAvailableCredit();
+        List<TradingGoodsVo> tradingGoodsVoList = tradePreActionResultVo.getTradingGoodsVoList();
+        UserInfoResp userInfo = this.userInfoApi.infoAndValue(req.getUserId());
+        UserAddressDto userAddressDto = tradePreActionResultVo.getUserAddress();
+        // 判断是否使用积分支付
+        boolean useCredit = EmptyUtil.isNotEmpty(req.getUseCredit()) && req.getUseCredit();
+        if (useCredit) {
+            // 比较用户积分和订单金额
+            if (availableCredit.compareTo(orderAmount.getActualPayAmount()) < 0) {
+                throw BEBuilder.exception("用户积分不足！");
+            }
+        }
+
+        // 生成订单号
+        String orderNo = OrderNoUtil.get22OrderNumber();
+        String userId = req.getUserId();
+        // 资源预占标记
+        boolean stockLocked = false;
+        boolean creditFrozen = false;
+        boolean couponLocked = false;
+        boolean orderCreated = false;
+        try {
+            // 1.锁定商品库存（失败立即抛异常返回结果）
+            this.lockGoodsStock(orderNo, tradingGoodsVoList);
+            stockLocked = true;
+
+            // 2.如果是积分支付，冻结积分（失败了，要释放商品库存）
+            if (useCredit) {
+                this.freezeUserCredit(userId, orderNo, orderAmount.getActualPayAmount());
+                creditFrozen = true;
+            }
+
+            // 3.优惠券处理，冻结优惠券
+            if (EmptyUtil.isNotEmpty(req.getUserCouponIdList())) {
+                this.lockCoupon(userId, orderNo, req.getUserCouponIdList());
+                couponLocked = true;
+            }
+            // 4.创建订单
+            this.createTradeOrder(req, orderNo, tradingGoodsVoList, orderAmount);
+            orderCreated = true;
+            // 创建成功，实扣库存，实扣积分
+            this.deductGoodsStock(orderNo, tradingGoodsVoList);
+            if (creditFrozen) {
+                this.confirmUserCredit(userId, orderNo, orderAmount.getActualPayAmount());
+            }
+            if (couponLocked) {
+                this.confirmCoupon(userId, orderNo, req.getUserCouponIdList());
+            }
+            // 如果是积分支付，直接返回结果，支付状态是已支付
+            if (useCredit) {
+                return this.buildSubmitResp(orderNo, true);
+            }
+            // 创建预支付信息
+            BaseResult<?> createPrePaymentResult = this.createPrePayment(orderNo, tradingGoodsVoList, orderAmount, req, userInfo, userAddressDto);
+            if (!createPrePaymentResult.getSuccess()) {
+                throw BEBuilder.exception("创建预支付信息失败！");
+            }
+            // 发送延时取消订单的MQ消息
+            // this.sendDelayCloseOrderNq(orderNo);
+            return this.buildSubmitResp(orderNo, false);
+        } catch (Exception e) {
+            // 异常时回滚已预占的资源
+            log.error("确认下单失败: orderNo={}, userId={}, error={}", orderNo, userId, e.getMessage(), e);
+            this.rollbackResources(orderNo, tradingGoodsVoList, req.getUserCouponIdList(), stockLocked, orderCreated, creditFrozen, couponLocked, userId, orderAmount);
+            throw e;
+        }
+    }
+
+    @Override
+    public BaseResult<?> cannelOrderByWaitPay(TradeCannelReq req) {
+        CancelOrderReq cancelOrderReq = CancelOrderReq.builder().orderNo(req.getOrderNo()).cancelReasonType(req.getCancelReasonType()).cancelRemark(req.getCancelReason()).build();
+        this.orderInfoApi.cancelOrder(cancelOrderReq);
+        return BRBuilder.successResult();
+    }
+
+
+    /**
+     * 交易预处理
+     *
+     * @param userId       用户ID
+     * @param addressId    地址ID
+     * @param goodsList    商品列表
+     * @param couponIdList 优惠券ID列表
+     * @return 交易预处理结果
+     */
+    private TradePreActionResultVo tradePreAction(String userId, String addressId, List<TradeGoods> goodsList, List<String> couponIdList) {
+        UserInfoResp userInfo = this.userInfoApi.infoAndValue(userId);
+        // 校验用户信息
+        BigDecimal availableCredit = this.checkUserInfoAndGetAvailableCredit(userInfo);
+        // 转换为TradingGoodsVo
+        List<TradingGoodsVo> tradingGoodsVoList = this.convertToTradingGoodsVo(goodsList);
+        UserAddressDto userAddressDto = null;
+        if (EmptyUtil.isNotEmpty(addressId)) {
+            userAddressDto = this.userAddressApi.queryById(addressId);
+            if (EmptyUtil.isEmpty(userAddressDto)) {
+                throw BEBuilder.exception("收货地址不存在！");
+            }
+        }
+        // 计算订单金额
+        TradingOrderAmountVo orderAmount = this.calculateOrderAmount(tradingGoodsVoList, userAddressDto, couponIdList);
+        return TradePreActionResultVo.builder().tradingGoodsVoList(tradingGoodsVoList).availableCredit(availableCredit).userInfo(userInfo).userAddress(userAddressDto).orderAmount(orderAmount).build();
+    }
+
+    /**
+     * 创建预支付信息
+     * 根据商品信息和订单金额信息，调用支付系统生成预支付信息
+     *
+     * @param tradingGoodsVoList   商品列表
+     * @param tradingOrderAmountVo 订单金额信息
+     * @return 支付Token
+     */
+    private BaseResult<?> createPrePayment(String orderNo, List<TradingGoodsVo> tradingGoodsVoList, TradingOrderAmountVo tradingOrderAmountVo, TradeSubmitReq req, UserInfoResp userInfo, UserAddressDto userAddress) {
+        // 判断配送方式
+        Integer dispatchType = this.determineDispatchType(req);
+        PrePaymentReq prePaymentReq = PrePaymentReq.builder().dispatchType(dispatchType).userId(req.getUserId()).receiverName(userInfo.getName()).receiverPhone(userInfo.getPhone()).userName(userInfo.getName()).thirdAccount(req.getThirdAccount()).orderNo(orderNo).receiverAddress("自提").phone(userInfo.getPhone()).actualPayAmount(tradingOrderAmountVo.getActualPayAmount()).build();
+        if (EmptyUtil.isNotEmpty(userAddress)) {
+            String addressInfo = userAddress.getProvinceCityArea() + userAddress.getAddress();
+            prePaymentReq.setReceiverAddress(addressInfo);
+            prePaymentReq.setReceiverName(userAddress.getRecipientName());
+            prePaymentReq.setReceiverPhone(userAddress.getRecipientPhone());
+        }
+        List<GoodsInfoVo> goodsList = new ArrayList<>();
+        tradingGoodsVoList.forEach(tradingGoodsVo -> {
+            GoodsInfoVo goodsInfoVo = GoodsInfoVo.builder().goodsName(tradingGoodsVo.getGoodsInfo().getGoodsName()).goodsSkuName(Optional.ofNullable(tradingGoodsVo.getGoodsSku()).map(GoodsSkuDto::getGoodsSkuName).orElse(null)).count(tradingGoodsVo.getCount()).build();
+            goodsList.add(goodsInfoVo);
+        });
+        prePaymentReq.setGoodsList(goodsList);
+        return this.payApi.prePayment(prePaymentReq);
+    }
+
+    /**
+     * 校验用户信息
+     * 如果用户信息不存在或被禁用，则抛出异常，禁止交易
+     *
+     * @param userInfo 用户ID
+     */
+    private BigDecimal checkUserInfoAndGetAvailableCredit(UserInfoResp userInfo) {
+        if (userInfo == null) {
+            throw BEBuilder.exception("用户信息错误！");
+        }
+        if (0 != userInfo.getForbiddenFlag()) {
+            throw BEBuilder.exception("用户被禁用！");
+        }
+        UserValueDto userValue = userInfo.getUserValut();
+        if (EmptyUtil.isEmpty(userValue)) {
+            return BigDecimal.ZERO;
+        }
+        return Optional.ofNullable(userValue.getAvailableCredit()).orElse(BigDecimal.ZERO);
+    }
+
+    private TradingOrderAmountVo calculateOrderAmount(List<TradingGoodsVo> tradingGoodsVoList, UserAddressDto userAddress, List<String> couponIdList) {
+        BigDecimal goodsAmount = this.calculateGoodsAmount(tradingGoodsVoList);
+        BigDecimal postageAmount = this.calculatePostageAmount(userAddress);
+        BigDecimal discountAmount = this.calculateCouponAmount(couponIdList);
+        BigDecimal totalAmount = goodsAmount.add(postageAmount);
+        BigDecimal actualPayAmount = totalAmount.subtract(discountAmount);
+        return TradingOrderAmountVo.builder().goodsAmount(goodsAmount).postageAmount(postageAmount).discountAmount(discountAmount).totalAmount(totalAmount).actualPayAmount(actualPayAmount).build();
+    }
+
+    /**
+     * 将TradeGoods转换为TradingGoodsVo
+     * 并校验商品信息、SKU信息、同一商家、库存
+     *
+     * @param goodsList 商品列表
+     * @return 转换后的商品列表
+     */
+    private List<TradingGoodsVo> convertToTradingGoodsVo(List<TradeGoods> goodsList) {
+        if (EmptyUtil.isEmpty(goodsList)) {
+            throw BEBuilder.exception("商品列表不能为空！");
+        }
+        if (goodsList.size() > 100) {
+            throw BEBuilder.exception("商品数量超过100！");
+        }
+        List<TradingGoodsVo> tradingGoodsVoList = new ArrayList<>();
+        // 用于校验同一商家
+        String firstMerchantId = null;
+        boolean isFirstGoods = true;
+        for (TradeGoods goods : goodsList) {
+            GoodsInfoDto goodsInfo = this.goodsInfoApi.queryById(goods.getGoodsId());
+            if (goodsInfo == null) {
+                throw BEBuilder.exception("商品信息错误！");
+            }
+            if (1 != goodsInfo.getSaleFlag()) {
+                throw BEBuilder.exception("商品[" + goodsInfo.getGoodsName() + "]已下架！");
+            }
+            // 校验同一商家（merchantId可能为空）
+            String currentMerchantId = goodsInfo.getMerchantId();
+            if (isFirstGoods) {
+                firstMerchantId = currentMerchantId;
+                isFirstGoods = false;
+            } else if (!Objects.equals(firstMerchantId, currentMerchantId)) {
+                throw BEBuilder.exception("不支持跨商家下单，请分开下单！");
+            }
+            TradingGoodsVo tradingGoodsVo = TradingGoodsVo.builder().goodsInfo(goodsInfo).count(goods.getCount()).build();
+            if (EmptyUtil.isNotEmpty(goods.getGoodsSkuId())) {
+                GoodsSkuDto goodsSku = this.goodsInfoApi.querySkuById(goods.getGoodsSkuId());
+                if (goodsSku == null) {
+                    throw BEBuilder.exception("商品SKU信息错误！");
+                }
+                if (EmptyUtil.isEmpty(goodsSku.getSalePrice())) {
+                    throw BEBuilder.exception("商品SKU价格未设置！");
+                }
+                // 校验SKU库存
+                Integer surplusStock = goodsSku.getSurplusStock();
+                if (surplusStock == null || surplusStock < goods.getCount()) {
+                    throw BEBuilder.exception("商品[" + goodsInfo.getGoodsName() + "]库存不足！");
+                }
+                tradingGoodsVo.setGoodsSku(goodsSku);
+            } else {
+                // 校验商品库存（无SKU时）
+                Integer surplusStock = goodsInfo.getSurplusStock();
+                if (surplusStock == null || surplusStock < goods.getCount()) {
+                    throw BEBuilder.exception("商品[" + goodsInfo.getGoodsName() + "]库存不足！");
+                }
+            }
+            tradingGoodsVoList.add(tradingGoodsVo);
+        }
+        return tradingGoodsVoList;
+    }
+
+    /**
+     * 计算商品金额
+     *
+     * @param tradingGoodsVoList 商品列表
+     * @return 商品金额
+     */
+    private BigDecimal calculateGoodsAmount(List<TradingGoodsVo> tradingGoodsVoList) {
+        final BigDecimal[] goodsAmountTemp = new BigDecimal[]{BigDecimal.ZERO};
+        tradingGoodsVoList.forEach(tradingGoodsVo -> {
+            if (EmptyUtil.isEmpty(tradingGoodsVo.getGoodsSku())) {
+                goodsAmountTemp[0] = goodsAmountTemp[0].add(tradingGoodsVo.getGoodsInfo().getSalePrice().multiply(BigDecimal.valueOf(tradingGoodsVo.getCount())));
+            } else {
+                goodsAmountTemp[0] = goodsAmountTemp[0].add(tradingGoodsVo.getGoodsSku().getSalePrice().multiply(BigDecimal.valueOf(tradingGoodsVo.getCount())));
+            }
+        });
+        return goodsAmountTemp[0];
+    }
+
+    /**
+     * 计算运费
+     *
+     * @param userAddress 收货地址
+     * @return 运费金额
+     */
+    private BigDecimal calculatePostageAmount(UserAddressDto userAddress) {
+        if (EmptyUtil.isEmpty(userAddress)) {
+            return BigDecimal.ZERO;
+        }
+        // 待完善
+        return BigDecimal.ZERO;
+    }
+
+    /**
+     * 计算优惠金额
+     *
+     * @param couponIdList 优惠券ID列表
+     * @return 优惠金额
+     */
+    private BigDecimal calculateCouponAmount(List<String> couponIdList) {
+        if (EmptyUtil.isEmpty(couponIdList)) {
+            return BigDecimal.ZERO;
+        }
+        // 待完善
+        return BigDecimal.ZERO;
+    }
+
+    /**
+     * 锁定商品库存
+     * 调用商品服务批量锁定库存，失败则抛出异常
+     *
+     * @param orderNo            订单号
+     * @param tradingGoodsVoList 商品列表
+     */
+    private void lockGoodsStock(String orderNo, List<TradingGoodsVo> tradingGoodsVoList) {
+        List<GoodsStockOptVo> stockOptList = tradingGoodsVoList.stream().map(goods -> GoodsStockOptVo.builder().orderNo(orderNo).goodsId(goods.getGoodsInfo().getGoodsId()).goodsSkuId(EmptyUtil.isNotEmpty(goods.getGoodsSku()) ? goods.getGoodsSku().getGoodsSkuId() : null).count(goods.getCount()).build()).collect(Collectors.toList());
+        BaseResult<?> result = this.goodsInfoApi.lockStock(stockOptList);
+        if (!result.getSuccess()) {
+            log.error("锁定库存失败: orderNo={}, msg={}", orderNo, result.getMsg());
+            throw BEBuilder.exception(EmptyUtil.isNotEmpty(result.getMsg()) ? result.getMsg() : "锁定库存失败！");
+        }
+        log.info("锁定库存成功: orderNo={}, goodsCount={}", orderNo, tradingGoodsVoList.size());
+    }
+
+    /**
+     * 实扣商品库存
+     * 调用商品服务批量扣减库存
+     *
+     * @param orderNo            订单号
+     * @param tradingGoodsVoList 商品列表
+     */
+    private void deductGoodsStock(String orderNo, List<TradingGoodsVo> tradingGoodsVoList) {
+        List<GoodsStockOptVo> stockOptList = tradingGoodsVoList.stream().map(goods -> GoodsStockOptVo.builder().orderNo(orderNo).goodsId(goods.getGoodsInfo().getGoodsId()).goodsSkuId(EmptyUtil.isNotEmpty(goods.getGoodsSku()) ? goods.getGoodsSku().getGoodsSkuId() : null).count(goods.getCount()).build()).collect(Collectors.toList());
+        BaseResult<?> result = this.goodsInfoApi.deductStock(stockOptList);
+        if (!result.getSuccess()) {
+            log.error("实扣库存失败: orderNo={}, msg={}", orderNo, result.getMsg());
+            throw BEBuilder.exception(EmptyUtil.isNotEmpty(result.getMsg()) ? result.getMsg() : "实扣库存失败！");
+        }
+        log.info("实扣库存成功: orderNo={}, goodsCount={}", orderNo, tradingGoodsVoList.size());
+    }
+
+    /**
+     * 释放商品库存
+     * 调用商品服务批量释放库存
+     *
+     * @param orderNo            订单号
+     * @param tradingGoodsVoList 商品列表
+     */
+    private void releaseGoodsStock(String orderNo, List<TradingGoodsVo> tradingGoodsVoList) {
+        List<GoodsStockOptVo> stockOptList = tradingGoodsVoList.stream().map(goods -> GoodsStockOptVo.builder().orderNo(orderNo).goodsId(goods.getGoodsInfo().getGoodsId()).goodsSkuId(EmptyUtil.isNotEmpty(goods.getGoodsSku()) ? goods.getGoodsSku().getGoodsSkuId() : null).count(goods.getCount()).build()).collect(Collectors.toList());
+        BaseResult<?> result = this.goodsInfoApi.releaseStock(stockOptList);
+        if (!result.getSuccess()) {
+            log.warn("释放库存失败: orderNo={}, msg={}", orderNo, result.getMsg());
+        } else {
+            log.info("释放库存成功: orderNo={}, goodsCount={}", orderNo, tradingGoodsVoList.size());
+        }
+    }
+
+    /**
+     * 冻结用户积分
+     * 调用用户服务冻结积分，失败则抛出异常
+     *
+     * @param userId  用户ID
+     * @param orderNo 订单号
+     * @param amount  冻结金额
+     */
+    private void freezeUserCredit(String userId, String orderNo, BigDecimal amount) {
+        UserValueChangeReq req = UserValueChangeReq.builder().userId(userId).type(0) // 0:积分
+                .amount(amount).bizType("Order").bizId(orderNo).changeCase("确认下单-冻结积分").build();
+        try {
+            BaseResult<?> result = this.userValueApi.freezeValue(req);
+            if (!result.getSuccess()) {
+                log.error("冻结积分失败: userId={}, bizType={}, bizId={}, changeCase={}, amount={}, msg={}", userId, "TRADE", orderNo, "确认下单-冻结积分", amount, result.getMsg());
+                throw BEBuilder.exception(EmptyUtil.isNotEmpty(result.getMsg()) ? result.getMsg() : "冻结积分失败！");
+            }
+            log.info("冻结积分成功: userId={}, bizType={}, bizId={}, changeCase={}, amount={}", userId, "TRADE", orderNo, "确认下单-冻结积分", amount);
+        } catch (Exception e) {
+            log.error("冻结积分异常: userId={}, bizType={}, bizId={}, changeCase={}, amount={}", userId, "TRADE", orderNo, "确认下单-冻结积分", amount, e);
+            throw BEBuilder.exception(EmptyUtil.isNotEmpty(e.getMessage()) ? e.getMessage() : "冻结积分失败！");
+        }
+    }
+
+    /**
+     * 实扣用户积分
+     * 调用用户服务确认扣除已冻结的积分
+     *
+     * @param userId  用户ID
+     * @param orderNo 订单号
+     * @param amount  扣除金额
+     */
+    private void confirmUserCredit(String userId, String orderNo, BigDecimal amount) {
+        UserValueChangeReq req = UserValueChangeReq.builder().userId(userId).type(0) // 0:积分
+                .amount(amount).bizType("Order").bizId(orderNo).changeCase("确认下单-实扣积分").build();
+        BaseResult<?> result = this.userValueApi.confirmValue(req);
+        if (!result.getSuccess()) {
+            log.error("实扣积分失败: userId={}, bizType={}, bizId={}, changeCase={}, amount={}, msg={}", userId, "TRADE", orderNo, "确认下单-实扣积分", amount, result.getMsg());
+            throw BEBuilder.exception(EmptyUtil.isNotEmpty(result.getMsg()) ? result.getMsg() : "实扣积分失败！");
+        }
+        log.info("实扣积分成功: userId={}, bizType={}, bizId={}, changeCase={}, amount={}", userId, "TRADE", orderNo, "确认下单-实扣积分", amount);
+    }
+
+    /**
+     * 释放用户积分
+     * 调用用户服务释放已冻结的积分
+     *
+     * @param userId  用户ID
+     * @param orderNo 订单号
+     * @param amount  释放金额
+     */
+    private void releaseUserCredit(String userId, String orderNo, BigDecimal amount) {
+        UserValueChangeReq req = UserValueChangeReq.builder().userId(userId).type(0) // 0:积分
+                .amount(amount).bizType("Order").bizId(orderNo).changeCase("下单失败-释放积分").build();
+        BaseResult<?> result = this.userValueApi.releaseValue(req);
+        if (!result.getSuccess()) {
+            log.warn("释放积分失败: userId={}, bizType={}, bizId={}, changeCase={}, amount={}, msg={}", userId, "TRADE", orderNo, "下单失败-释放积分", amount, result.getMsg());
+        } else {
+            log.info("释放积分成功: userId={}, bizType={}, bizId={}, changeCase={}, amount={}", userId, "TRADE", orderNo, "下单失败-释放积分", amount);
+        }
+    }
+
+    /**
+     * 冻结优惠券
+     * 预留方法，待实现
+     *
+     * @param userId       用户ID
+     * @param orderNo      订单号
+     * @param couponIdList 优惠券ID列表
+     */
+    private void lockCoupon(String userId, String orderNo, List<String> couponIdList) {
+        // 待实现：调用优惠券服务锁定优惠券
+        log.info("冻结优惠券: userId={}, orderNo={}, couponIdList={}", userId, orderNo, couponIdList);
+    }
+
+    private void confirmCoupon(String userId, String orderNo, List<String> couponIdList) {
+        // 待实现：调用优惠券服务确认优惠券
+        log.info("确认优惠券: userId={}, orderNo={}, couponIdList={}", userId, orderNo, couponIdList);
+    }
+
+    private void releaseCoupon(String userId, String orderNo, List<String> couponIdList) {
+        // 待实现：调用优惠券服务释放优惠券
+        log.info("释放优惠券: userId={}, orderNo={}, couponIdList={}", userId, orderNo, couponIdList);
+    }
+
+    /**
+     * 创建交易订单
+     * 调用订单服务创建订单
+     *
+     * @param req                请求参数
+     * @param orderNo            订单号
+     * @param tradingGoodsVoList 商品列表
+     * @param orderAmount        订单金额信息
+     */
+    private void createTradeOrder(TradeSubmitReq req, String orderNo, List<TradingGoodsVo> tradingGoodsVoList, TradingOrderAmountVo orderAmount) {
+        // 获取商家信息（取第一个商品的商家信息）
+        GoodsInfoDto firstGoods = tradingGoodsVoList.getFirst().getGoodsInfo();
+
+        // 构建商品列表
+        List<OrderGoodsItem> goodsItemList = this.convertToOrderGoodsItemList(tradingGoodsVoList);
+
+        // 计算商品总数量
+        int goodsCount = tradingGoodsVoList.stream().mapToInt(TradingGoodsVo::getCount).sum();
+
+        // 判断支付状态和支付类型
+        boolean useCredit = EmptyUtil.isNotEmpty(req.getUseCredit()) && req.getUseCredit();
+        Integer payStatus = useCredit ? PayStatusEnum.PAID.getValue() : PayStatusEnum.WAITING.getValue(); // 积分支付已支付，在线支付待支付
+        String payType = useCredit ? PaymentTypeEnum.CREDIT.getCode() : PaymentTypeEnum.WECHAT.getCode(); // 默认微信支付
+
+        // 判断配送方式
+        Integer dispatchType = this.determineDispatchType(req);
+
+        // 构建创建订单请求
+        CreateOrderReq createOrderReq = CreateOrderReq.builder().orderNo(orderNo).userId(req.getUserId()).dispatchType(dispatchType).payType(payType).payStatus(payStatus).orderSource(OrderSourceEnum.ONLINE_STORE.getCode()) // 线上商城
+                .orderType(OrderTypeEnum.ONLINE.getCode()) // 线上
+                .clientType(Optional.ofNullable(req.getClientType()).orElse(ClientTypeEnum.MINI_PROGRAM.getCode())) // 小程序
+                .merchantId(firstGoods.getMerchantId()).merchantName(firstGoods.getMerchantName()).agentId(firstGoods.getAgentId()).agentName(firstGoods.getAgentName()).userCouponIds(req.getUserCouponIdList()).goodsAmount(orderAmount.getGoodsAmount()).discountAmount(orderAmount.getDiscountAmount()).postageAmount(orderAmount.getPostageAmount()).totalAmount(orderAmount.getTotalAmount()).actualPayAmount(orderAmount.getActualPayAmount()).discountAfterAmount(orderAmount.getDiscountAfterAmount()).goodsCount(goodsCount).goodsList(goodsItemList).build();
+
+        BaseResult<CreateOrderResp> result = this.orderInfoApi.createOrder(createOrderReq);
+        if (!result.getSuccess()) {
+            log.error("创建订单失败: orderNo={}, msg={}", orderNo, result.getMsg());
+            throw BEBuilder.exception(EmptyUtil.isNotEmpty(result.getMsg()) ? result.getMsg() : "创建订单失败！");
+        }
+        log.info("创建订单成功: orderNo={}, goodsCount={}", orderNo, goodsCount);
+    }
+
+    /**
+     * 转换商品列表为订单商品项列表
+     *
+     * @param tradingGoodsVoList 交易商品列表
+     * @return 订单商品项列表
+     */
+    private List<OrderGoodsItem> convertToOrderGoodsItemList(List<TradingGoodsVo> tradingGoodsVoList) {
+        return tradingGoodsVoList.stream().map(goods -> {
+            GoodsInfoDto goodsInfo = goods.getGoodsInfo();
+            GoodsSkuDto goodsSku = goods.getGoodsSku();
+            OrderGoodsItem item = new OrderGoodsItem().setGoodsId(goodsInfo.getGoodsId()).setGoodsName(goodsInfo.getGoodsName()).setGoodsNo(goodsInfo.getGoodsNo()).setGoodsPic(goodsInfo.getCoverImg()).setGoodsCount(goods.getCount());
+            if (EmptyUtil.isNotEmpty(goodsSku)) {
+                item.setGoodsSkuId(goodsSku.getGoodsSkuId()).setGoodsSkuName(goodsSku.getGoodsSkuName()).setGoodsSkuNo(goodsSku.getGoodsSkuNo()).setGoodsPrice(goodsSku.getSalePrice());
+            } else {
+                item.setGoodsPrice(goodsInfo.getSalePrice());
+            }
+            return item;
+        }).collect(Collectors.toList());
+    }
+
+    /**
+     * 判断配送方式
+     *
+     * @param req 请求参数
+     * @return 配送方式（0自提 1快递 99货柜配送）
+     */
+    private Integer determineDispatchType(TradeSubmitReq req) {
+        if (EmptyUtil.isNotEmpty(req.getContainerId())) {
+            return DispatchTypeEnum.CONTAINER.getCode(); // 货柜配送
+        } else if (EmptyUtil.isNotEmpty(req.getPickupLocationId())) {
+            return DispatchTypeEnum.SELF_PICKUP.getCode(); // 自提
+        }
+        return DispatchTypeEnum.EXPRESS.getCode(); // 默认自提
+    }
+
+    /**
+     * 回滚已预占的资源
+     * 按照逆序回滚：优惠券 -> 积分 -> 库存
+     *
+     * @param orderNo            订单号
+     * @param tradingGoodsVoList 商品列表
+     * @param couponIdList       优惠券ID列表
+     * @param stockLocked        库存是否已锁定
+     * @param orderCreated       订单是否已创建
+     * @param creditFrozen       积分是否已冻结
+     * @param couponLocked       优惠券是否已锁定
+     * @param userId             用户ID
+     * @param orderAmount        订单金额信息
+     */
+    private void rollbackResources(String orderNo, List<TradingGoodsVo> tradingGoodsVoList, List<String> couponIdList, boolean stockLocked, boolean orderCreated, boolean creditFrozen, boolean couponLocked, String userId, TradingOrderAmountVo orderAmount) {
+        log.warn("开始回滚资源: orderNo={}", orderNo);
+        // 1. 回滚库存（最优先）
+        if (stockLocked) {
+            try {
+                this.releaseGoodsStock(orderNo, tradingGoodsVoList);
+            } catch (Exception e) {
+                log.error("回滚库存失败: orderNo={}", orderNo, e);
+            }
+        }
+        // 2. 回滚订单
+        if (orderCreated) {
+            try {
+                this.rollbackOrder(orderNo);
+            } catch (Exception e) {
+                log.error("回滚订单失败: orderNo={}", orderNo, e);
+            }
+        }
+        // 3. 回滚积分
+        if (creditFrozen) {
+            try {
+                this.releaseUserCredit(userId, orderNo, orderAmount.getActualPayAmount());
+            } catch (Exception e) {
+                log.error("回滚积分失败: orderNo={}, userId={}", orderNo, userId, e);
+            }
+        }
+
+        // 4. 回滚优惠券（预留）
+        if (couponLocked) {
+            try {
+                this.releaseCoupon(userId, orderNo, couponIdList);
+            } catch (Exception e) {
+                log.error("回滚优惠券失败: orderNo={}, userId={}", orderNo, userId, e);
+            }
+        }
+
+        log.warn("资源回滚完成: orderNo={}", orderNo);
+    }
+
+    private void rollbackOrder(String orderNo) {
+        BaseResult<?> result = this.orderInfoApi.rollbackOrder(orderNo);
+        if (!result.getSuccess()) {
+            log.error("回滚订单失败: orderNo={}, msg={}", orderNo, result.getMsg());
+            throw BEBuilder.exception(EmptyUtil.isNotEmpty(result.getMsg()) ? result.getMsg() : "回滚订单失败！");
+        }
+        log.info("回滚订单: orderNo={}", orderNo);
+    }
+
+    /**
+     * 构建确认下单响应结果
+     *
+     * @param orderNo   订单号
+     * @param useCredit 是否使用积分支付
+     * @return 确认下单响应
+     */
+    private TradeSubmitResp buildSubmitResp(String orderNo, boolean useCredit) {
+        // 积分支付：已支付(2)，在线支付：待支付(0)
+        Integer payStatus = useCredit ? 2 : 0;
+        return TradeSubmitResp.builder().orderNo(orderNo).payStatus(payStatus).build();
+    }
+
+}

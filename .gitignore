@@ -1,0 +1,120 @@
+# Gradle
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+!gradle/wrapper/gradle-wrapper.properties
+
+# IDE - IntelliJ IDEA
+.idea/
+*.iws
+*.iml
+*.ipr
+out/
+data/
+*.log
+
+# IDE - Eclipse
+.classpath
+.project
+.settings/
+bin/
+
+# IDE - VS Code
+.vscode/
+
+# IDE - NetBeans
+/nbproject/
+/nbbuild/
+/dist/
+/nbdist/
+
+# IDE - Visual Studio Code
+.history/
+
+# Compiled source
+*.class
+*.jar
+*.war
+*.ear
+*.nar
+!gradle-wrapper.jar
+
+# Log files
+*.log
+logs/
+
+# Package Files
+*.zip
+*.tar.gz
+*.rar
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+Desktop.ini
+
+# Local configuration
+local.properties
+*.local
+
+# Application
+application-local.yml
+application-local.yaml
+application-local.properties
+
+# Test results
+target/
+test-results/
+*.hprof
+
+# Temporary files
+*.tmp
+*.bak
+*.swp
+*~
+*.orig
+
+# Backup files
+*~
+.#*
+
+# Sensitive files
+*.p12
+*.jks
+*.keystore
+secrets/
+secret/
+
+# Database
+*.db
+*.sqlite
+
+# Node modules (if any frontend)
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Coverage
+coverage/
+*.coverage
+*.cover
+
+# SonarQube
+.sonar/
+
+# Documentation artifacts
+/docs/_build/
+
+# Mac
+.DS_Store
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini

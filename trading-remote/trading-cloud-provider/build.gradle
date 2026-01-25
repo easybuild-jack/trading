@@ -1,0 +1,6 @@
+dependencies {
+    api ('com.mcst:web-micro')
+    api project(':trading-remote:trading-cloud-api')
+    api project(':trading-server')
+    compileOnly ('com.mcst:remote-cloud')
+}

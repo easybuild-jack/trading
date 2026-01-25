@@ -1,0 +1,32 @@
+rootProject.name = 'trading'
+
+dependencyResolutionManagement.versionCatalogs{
+    libs {
+        library("dependencies", "com.mcst:easyfk-dependencies:3.2.12")
+        library("moduleDependencies", "com.mcst:module-dependencies:3.2.12")
+        library('lombok', 'org.projectlombok:lombok:1.18.38')
+        library('lombokMapstruct', 'org.projectlombok:lombok-mapstruct-binding:0.2.0')
+        library('mapstructProcessor', 'io.github.linpeilie:mapstruct-plus-processor:1.5.0')
+        library('processor', 'org.springframework.boot:spring-boot-configuration-processor:3.2.12')
+    }
+}
+
+
+include 'trading-server'
+include 'trading-api'
+
+include 'trading-remote'
+include 'trading-remote:trading-cloud-api'
+findProject(':trading-remote:trading-cloud-api')?.name = 'trading-cloud-api'
+include 'trading-remote:trading-cloud-provider'
+findProject(':trading-remote:trading-cloud-provider')?.name = 'trading-cloud-provider'
+include 'trading-remote:trading-dubbo-api'
+findProject(':trading-remote:trading-dubbo-api')?.name = 'trading-dubbo-api'
+include 'trading-remote:trading-dubbo-provider'
+findProject(':trading-remote:trading-dubbo-provider')?.name = 'trading-dubbo-provider'
+
+include 'trading-prd'
+include 'trading-prd:trading-prd-client'
+findProject(':trading-prd:trading-prd-client')?.name = 'trading-prd-client'
+include 'trading-prd:trading-prd-bms'
+findProject(':trading-prd:trading-prd-bms')?.name = 'trading-prd-bms'

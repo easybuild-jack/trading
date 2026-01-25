@@ -1,0 +1,10 @@
+dependencies {
+    api project(':trading-api')
+    api("com.mcst:order-api")
+    api("com.mcst:goods-api")
+    api("com.mcst:user-api")
+    api("com.mcst:easyfk-core")
+    api("com.mcst:cache-redis")
+    api("com.mcst:payment-api")
+}
+
