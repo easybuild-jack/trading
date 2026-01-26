@@ -24,7 +24,6 @@ import com.mcst.trading.api.request.TradePreviewReq;
 import com.mcst.trading.api.request.TradeSubmitReq;
 import com.mcst.trading.api.response.TradePreviewResp;
 import com.mcst.trading.api.response.TradeSubmitResp;
-import com.mcst.trading.api.vo.GoodsInfoVo;
 import com.mcst.trading.api.vo.TradeGoods;
 import com.mcst.trading.server.service.TradeService;
 import com.mcst.trading.server.vo.TradePreActionResultVo;
@@ -100,8 +99,6 @@ public class TradeServiceImpl implements TradeService {
         TradingOrderAmountVo orderAmount = tradePreActionResultVo.getOrderAmount();
         BigDecimal availableCredit = tradePreActionResultVo.getAvailableCredit();
         List<TradingGoodsVo> tradingGoodsVoList = tradePreActionResultVo.getTradingGoodsVoList();
-        UserInfoResp userInfo = this.userInfoApi.infoAndValue(req.getUserId());
-        UserAddressDto userAddressDto = tradePreActionResultVo.getUserAddress();
         // 判断是否使用积分支付
         boolean useCredit = EmptyUtil.isNotEmpty(req.getUseCredit()) && req.getUseCredit();
         if (useCredit) {
@@ -151,7 +148,7 @@ public class TradeServiceImpl implements TradeService {
                 return this.buildSubmitResp(orderNo, true);
             }
             // 创建预支付信息
-            BaseResult<?> createPrePaymentResult = this.createPrePayment(orderNo, tradingGoodsVoList, orderAmount, req, userInfo, userAddressDto);
+            BaseResult<?> createPrePaymentResult = this.createPrePayment(orderNo, tradingGoodsVoList, orderAmount, req);
             if (!createPrePaymentResult.getSuccess()) {
                 throw BEBuilder.exception("创建预支付信息失败！");
             }
@@ -209,22 +206,16 @@ public class TradeServiceImpl implements TradeService {
      * @param tradingOrderAmountVo 订单金额信息
      * @return 支付Token
      */
-    private BaseResult<?> createPrePayment(String orderNo, List<TradingGoodsVo> tradingGoodsVoList, TradingOrderAmountVo tradingOrderAmountVo, TradeSubmitReq req, UserInfoResp userInfo, UserAddressDto userAddress) {
-        // 判断配送方式
-        Integer dispatchType = this.determineDispatchType(req);
-        PrePaymentReq prePaymentReq = PrePaymentReq.builder().dispatchType(dispatchType).userId(req.getUserId()).receiverName(userInfo.getName()).receiverPhone(userInfo.getPhone()).userName(userInfo.getName()).thirdAccount(req.getThirdAccount()).orderNo(orderNo).receiverAddress("自提").phone(userInfo.getPhone()).actualPayAmount(tradingOrderAmountVo.getActualPayAmount()).build();
-        if (EmptyUtil.isNotEmpty(userAddress)) {
-            String addressInfo = userAddress.getProvinceCityArea() + userAddress.getAddress();
-            prePaymentReq.setReceiverAddress(addressInfo);
-            prePaymentReq.setReceiverName(userAddress.getRecipientName());
-            prePaymentReq.setReceiverPhone(userAddress.getRecipientPhone());
+    private BaseResult<?> createPrePayment(String orderNo, List<TradingGoodsVo> tradingGoodsVoList, TradingOrderAmountVo tradingOrderAmountVo, TradeSubmitReq req) {
+        PrePaymentReq prePaymentReq = PrePaymentReq.builder().userId(req.getUserId()).thirdAccount(req.getThirdAccount()).orderNo(orderNo).actualPayAmount(tradingOrderAmountVo.getActualPayAmount()).build();
+        GoodsInfoDto goodsInfo = tradingGoodsVoList.getFirst().getGoodsInfo();
+        GoodsSkuDto goodsSku = tradingGoodsVoList.getFirst().getGoodsSku();
+        String goodsName = goodsInfo.getGoodsName();
+        if (EmptyUtil.isNotEmpty(goodsSku)) {
+            goodsName = goodsName.trim() + " " + goodsSku.getGoodsSkuName().trim();
         }
-        List<GoodsInfoVo> goodsList = new ArrayList<>();
-        tradingGoodsVoList.forEach(tradingGoodsVo -> {
-            GoodsInfoVo goodsInfoVo = GoodsInfoVo.builder().goodsName(tradingGoodsVo.getGoodsInfo().getGoodsName()).goodsSkuName(Optional.ofNullable(tradingGoodsVo.getGoodsSku()).map(GoodsSkuDto::getGoodsSkuName).orElse(null)).count(tradingGoodsVo.getCount()).build();
-            goodsList.add(goodsInfoVo);
-        });
-        prePaymentReq.setGoodsList(goodsList);
+        String goodsDesc = goodsName.trim() + " 等 共计：" + tradingGoodsVoList.size() + "件商品";
+        prePaymentReq.setOrderDesc(goodsDesc);
         return this.payApi.prePayment(prePaymentReq);
     }
 
