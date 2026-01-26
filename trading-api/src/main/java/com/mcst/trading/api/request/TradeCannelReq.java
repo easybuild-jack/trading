@@ -1,17 +1,13 @@
 package com.mcst.trading.api.request;
 
-import java.io.Serializable;
-import java.util.List;
-
-import com.mcst.trading.api.vo.TradeGoods;
-
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotEmpty;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+
+import java.io.Serializable;
 
 @Data
 @Builder
@@ -19,6 +15,12 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 @Schema(description = "取消交易请求参数对象")
 public class TradeCannelReq implements Serializable {
+
+    /**
+     * 用户ID
+     */
+    @Schema(description = "用户ID", hidden = true)
+    private String userId;
 
     /**
      * 订单号

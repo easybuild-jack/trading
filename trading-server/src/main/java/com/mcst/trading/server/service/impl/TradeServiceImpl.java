@@ -1,6 +1,12 @@
 package com.mcst.trading.server.service.impl;
 
 import cn.hutool.core.util.IdUtil;
+import com.mcst.common.enums.base.ClientTypeEnum;
+import com.mcst.common.enums.order.DispatchTypeEnum;
+import com.mcst.common.enums.order.OrderSourceEnum;
+import com.mcst.common.enums.order.OrderTypeEnum;
+import com.mcst.common.enums.pay.PayStatusEnum;
+import com.mcst.common.enums.pay.PayTypeEnum;
 import com.mcst.easyfk.cache.api.ICacheService;
 import com.mcst.easyfk.core.builders.BEBuilder;
 import com.mcst.easyfk.core.builders.BRBuilder;
@@ -10,12 +16,14 @@ import com.mcst.easyfk.core.utils.common.OrderNoUtil;
 import com.mcst.goods.api.IGoodsInfoApi;
 import com.mcst.goods.api.dto.GoodsInfoDto;
 import com.mcst.goods.api.dto.GoodsSkuDto;
-import com.mcst.goods.api.vo.GoodsStockOptVo;
+import com.mcst.goods.api.vo.GoodsStockVo;
+import com.mcst.goods.api.vo.OrderGoodsStockOptVo;
 import com.mcst.order.api.IOrderInfoApi;
-import com.mcst.order.api.enums.*;
+import com.mcst.order.api.dto.OrderGoodsDto;
 import com.mcst.order.api.request.CancelOrderReq;
 import com.mcst.order.api.request.CreateOrderReq;
 import com.mcst.order.api.request.OrderGoodsItem;
+import com.mcst.order.api.response.CancelOrderResp;
 import com.mcst.order.api.response.CreateOrderResp;
 import com.mcst.trading.api.IPayApi;
 import com.mcst.trading.api.request.PrePaymentReq;
@@ -120,13 +128,11 @@ public class TradeServiceImpl implements TradeService {
             // 1.锁定商品库存（失败立即抛异常返回结果）
             this.lockGoodsStock(orderNo, tradingGoodsVoList);
             stockLocked = true;
-
             // 2.如果是积分支付，冻结积分（失败了，要释放商品库存）
             if (useCredit) {
                 this.freezeUserCredit(userId, orderNo, orderAmount.getActualPayAmount());
                 creditFrozen = true;
             }
-
             // 3.优惠券处理，冻结优惠券
             if (EmptyUtil.isNotEmpty(req.getUserCouponIdList())) {
                 this.lockCoupon(userId, orderNo, req.getUserCouponIdList());
@@ -135,16 +141,15 @@ public class TradeServiceImpl implements TradeService {
             // 4.创建订单
             this.createTradeOrder(req, orderNo, tradingGoodsVoList, orderAmount);
             orderCreated = true;
-            // 创建成功，实扣库存，实扣积分
-            this.deductGoodsStock(orderNo, tradingGoodsVoList);
-            if (creditFrozen) {
-                this.confirmUserCredit(userId, orderNo, orderAmount.getActualPayAmount());
-            }
-            if (couponLocked) {
-                this.confirmCoupon(userId, orderNo, req.getUserCouponIdList());
-            }
-            // 如果是积分支付，直接返回结果，支付状态是已支付
             if (useCredit) {
+                // 实扣积分
+                this.confirmUserCredit(userId, orderNo, orderAmount.getActualPayAmount());
+                // 实扣库存
+                this.deductGoodsStock(orderNo, tradingGoodsVoList);
+                if (couponLocked) {
+                    this.confirmCoupon(userId, orderNo, req.getUserCouponIdList());
+                }
+                // 如果是积分支付，直接返回结果，支付状态是已支付
                 return this.buildSubmitResp(orderNo, true);
             }
             // 创建预支付信息
@@ -165,8 +170,25 @@ public class TradeServiceImpl implements TradeService {
 
     @Override
     public BaseResult<?> cannelOrderByWaitPay(TradeCannelReq req) {
-        CancelOrderReq cancelOrderReq = CancelOrderReq.builder().orderNo(req.getOrderNo()).cancelReasonType(req.getCancelReasonType()).cancelRemark(req.getCancelReason()).build();
-        this.orderInfoApi.cancelOrder(cancelOrderReq);
+        CancelOrderReq cancelOrderReq = CancelOrderReq.builder().orderNo(req.getOrderNo()).userId(req.getUserId()).cancelRemark(req.getCancelReason()).build();
+        BaseResult<CancelOrderResp> cancelResult = this.orderInfoApi.cancelOrder(cancelOrderReq);
+        if (!cancelResult.getSuccess()) {
+            return cancelResult;
+        }
+        CancelOrderResp cancelOrderResp = cancelResult.getData();
+        List<OrderGoodsDto> orderGoodsList = cancelOrderResp.getOrderGoodsList();
+        List<TradingGoodsVo> tradingGoodsVoList = new ArrayList<>();
+        if (EmptyUtil.isNotEmpty(orderGoodsList)) {
+            orderGoodsList.forEach(orderGoods -> {
+                GoodsInfoDto goodsInfoDto = new GoodsInfoDto();
+                goodsInfoDto.setGoodsId(orderGoods.getGoodsId());
+                GoodsSkuDto goodsSkuDto = new GoodsSkuDto();
+                goodsSkuDto.setGoodsSkuId(orderGoods.getGoodsSkuId());
+                tradingGoodsVoList.add(TradingGoodsVo.builder().goodsInfo(goodsInfoDto).goodsSku(goodsSkuDto).count(orderGoods.getGoodsCount()).build());
+            });
+        }
+        // 释放商品库存
+        this.releaseGoodsStock(cancelOrderResp.getOrderNo(), tradingGoodsVoList);
         return BRBuilder.successResult();
     }
 
@@ -363,8 +385,8 @@ public class TradeServiceImpl implements TradeService {
      * @param tradingGoodsVoList 商品列表
      */
     private void lockGoodsStock(String orderNo, List<TradingGoodsVo> tradingGoodsVoList) {
-        List<GoodsStockOptVo> stockOptList = tradingGoodsVoList.stream().map(goods -> GoodsStockOptVo.builder().orderNo(orderNo).goodsId(goods.getGoodsInfo().getGoodsId()).goodsSkuId(EmptyUtil.isNotEmpty(goods.getGoodsSku()) ? goods.getGoodsSku().getGoodsSkuId() : null).count(goods.getCount()).build()).collect(Collectors.toList());
-        BaseResult<?> result = this.goodsInfoApi.lockStock(stockOptList);
+        OrderGoodsStockOptVo orderGoodsStockOptVo = createOrderGoodsStockOptVo(orderNo, tradingGoodsVoList);
+        BaseResult<?> result = this.goodsInfoApi.lockStock(orderGoodsStockOptVo);
         if (!result.getSuccess()) {
             log.error("锁定库存失败: orderNo={}, msg={}", orderNo, result.getMsg());
             throw BEBuilder.exception(EmptyUtil.isNotEmpty(result.getMsg()) ? result.getMsg() : "锁定库存失败！");
@@ -380,8 +402,8 @@ public class TradeServiceImpl implements TradeService {
      * @param tradingGoodsVoList 商品列表
      */
     private void deductGoodsStock(String orderNo, List<TradingGoodsVo> tradingGoodsVoList) {
-        List<GoodsStockOptVo> stockOptList = tradingGoodsVoList.stream().map(goods -> GoodsStockOptVo.builder().orderNo(orderNo).goodsId(goods.getGoodsInfo().getGoodsId()).goodsSkuId(EmptyUtil.isNotEmpty(goods.getGoodsSku()) ? goods.getGoodsSku().getGoodsSkuId() : null).count(goods.getCount()).build()).collect(Collectors.toList());
-        BaseResult<?> result = this.goodsInfoApi.deductStock(stockOptList);
+        OrderGoodsStockOptVo orderGoodsStockOptVo = createOrderGoodsStockOptVo(orderNo, tradingGoodsVoList);
+        BaseResult<?> result = this.goodsInfoApi.deductStock(orderGoodsStockOptVo);
         if (!result.getSuccess()) {
             log.error("实扣库存失败: orderNo={}, msg={}", orderNo, result.getMsg());
             throw BEBuilder.exception(EmptyUtil.isNotEmpty(result.getMsg()) ? result.getMsg() : "实扣库存失败！");
@@ -397,13 +419,28 @@ public class TradeServiceImpl implements TradeService {
      * @param tradingGoodsVoList 商品列表
      */
     private void releaseGoodsStock(String orderNo, List<TradingGoodsVo> tradingGoodsVoList) {
-        List<GoodsStockOptVo> stockOptList = tradingGoodsVoList.stream().map(goods -> GoodsStockOptVo.builder().orderNo(orderNo).goodsId(goods.getGoodsInfo().getGoodsId()).goodsSkuId(EmptyUtil.isNotEmpty(goods.getGoodsSku()) ? goods.getGoodsSku().getGoodsSkuId() : null).count(goods.getCount()).build()).collect(Collectors.toList());
-        BaseResult<?> result = this.goodsInfoApi.releaseStock(stockOptList);
+        OrderGoodsStockOptVo orderGoodsStockOptVo = createOrderGoodsStockOptVo(orderNo, tradingGoodsVoList);
+        BaseResult<?> result = this.goodsInfoApi.releaseStock(orderGoodsStockOptVo);
         if (!result.getSuccess()) {
             log.warn("释放库存失败: orderNo={}, msg={}", orderNo, result.getMsg());
         } else {
             log.debug("释放库存成功: orderNo={}, goodsCount={}", orderNo, tradingGoodsVoList.size());
         }
+    }
+
+    /**
+     * 创建OrderGoodsStockOptVo
+     *
+     * @param orderNo            订单号
+     * @param tradingGoodsVoList 商品列表
+     * @return 订单商品库存操作vo
+     */
+    private OrderGoodsStockOptVo createOrderGoodsStockOptVo(String orderNo, List<TradingGoodsVo> tradingGoodsVoList) {
+        OrderGoodsStockOptVo orderGoodsStockOptVo = new OrderGoodsStockOptVo();
+        orderGoodsStockOptVo.setOrderNo(orderNo);
+        List<GoodsStockVo> stockOptList = tradingGoodsVoList.stream().map(goods -> GoodsStockVo.builder().goodsId(goods.getGoodsInfo().getGoodsId()).goodsSkuId(EmptyUtil.isNotEmpty(goods.getGoodsSku()) ? goods.getGoodsSku().getGoodsSkuId() : null).count(goods.getCount()).build()).collect(Collectors.toList());
+        orderGoodsStockOptVo.setGoodsStockOptVoList(stockOptList);
+        return orderGoodsStockOptVo;
     }
 
     /**
@@ -513,7 +550,7 @@ public class TradeServiceImpl implements TradeService {
         // 判断支付状态和支付类型
         boolean useCredit = EmptyUtil.isNotEmpty(req.getUseCredit()) && req.getUseCredit();
         Integer payStatus = useCredit ? PayStatusEnum.PAID.getValue() : PayStatusEnum.WAITING.getValue(); // 积分支付已支付，在线支付待支付
-        String payType = useCredit ? PaymentTypeEnum.CREDIT.getCode() : PaymentTypeEnum.WECHAT.getCode(); // 默认微信支付
+        String payType = useCredit ? PayTypeEnum.CREDIT.getCode() : PayTypeEnum.WECHAT.getCode(); // 默认微信支付
 
         // 判断配送方式
         Integer dispatchType = this.determineDispatchType(req);

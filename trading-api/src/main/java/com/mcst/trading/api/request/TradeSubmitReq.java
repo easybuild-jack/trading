@@ -77,9 +77,9 @@ public class TradeSubmitReq implements Serializable {
 
 
     /**
-     * 客户端类型（0小程序 1APP 2PC）
+     * 客户端类型,miniApp,app,pc
      */
-    @Schema(description = "客户端类型（0小程序 1APP 2PC）")
-    private Integer clientType;
+    @Schema(description = "客户端类型,miniApp,app,pc")
+    private String clientType;
 
 }
