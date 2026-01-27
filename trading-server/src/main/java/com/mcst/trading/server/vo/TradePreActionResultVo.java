@@ -15,11 +15,6 @@ import java.util.List;
 @AllArgsConstructor
 @NoArgsConstructor
 public class TradePreActionResultVo {
-
-    /**
-     * 用户信息
-     */
-    private UserInfoResp userInfo;
     /**
      * 用户地址
      */

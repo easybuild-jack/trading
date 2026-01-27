@@ -54,6 +54,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
+import javax.xml.datatype.Duration;
+
 /**
  * 交易聚合服务 - 实现类
  */
@@ -62,6 +64,7 @@ public class TradeServiceImpl implements TradeService {
 
     private static final String TRADE_CACHE_NAMESPACE = "Trading";
     private static final String TRADE_TOKEN_PREFIX = "Token:";
+    private static final String TRADE_ORDER_INFO_PREFIX = "OrderInfo:";
 
     @Resource
     private IGoodsInfoApi goodsInfoApi;
@@ -86,11 +89,17 @@ public class TradeServiceImpl implements TradeService {
 
     @Override
     public TradePreviewResp previewOrder(TradePreviewReq req) {
-        TradePreActionResultVo tradePreActionResultVo = tradePreAction(req.getUserId(), req.getAddressId(), req.getGoodsList(), req.getUserCouponIdList());
+        TradePreActionResultVo tradePreActionResultVo = tradePreAction(req.getUserId(), req.getAddressId(),
+                req.getGoodsList(), req.getUserCouponIdList(), false);
         // 构建返回对象
-        return TradePreviewResp.builder().availableCredit(tradePreActionResultVo.getAvailableCredit()).goodsAmount(tradePreActionResultVo.getOrderAmount().getGoodsAmount()).postageAmount(tradePreActionResultVo.getOrderAmount().getPostageAmount()).discountAmount(tradePreActionResultVo.getOrderAmount().getDiscountAmount()).totalAmount(tradePreActionResultVo.getOrderAmount().getTotalAmount()).actualPayAmount(tradePreActionResultVo.getOrderAmount().getActualPayAmount()).tradeToken(IdUtil.fastSimpleUUID()).build();
+        return TradePreviewResp.builder().availableCredit(tradePreActionResultVo.getAvailableCredit())
+                .goodsAmount(tradePreActionResultVo.getOrderAmount().getGoodsAmount())
+                .postageAmount(tradePreActionResultVo.getOrderAmount().getPostageAmount())
+                .discountAmount(tradePreActionResultVo.getOrderAmount().getDiscountAmount())
+                .totalAmount(tradePreActionResultVo.getOrderAmount().getTotalAmount())
+                .actualPayAmount(tradePreActionResultVo.getOrderAmount().getActualPayAmount())
+                .tradeToken(IdUtil.fastSimpleUUID()).build();
     }
-
 
     @Override
     public TradeSubmitResp submitOrder(TradeSubmitReq req) {
@@ -103,7 +112,8 @@ public class TradeServiceImpl implements TradeService {
             throw BEBuilder.exception("请勿请重复提交！");
         }
         this.cacheService.cacheObject(key, "1", TRADE_CACHE_NAMESPACE);
-        TradePreActionResultVo tradePreActionResultVo = tradePreAction(req.getUserId(), req.getAddressId(), req.getGoodsList(), req.getUserCouponIdList());
+        TradePreActionResultVo tradePreActionResultVo = tradePreAction(req.getUserId(), req.getAddressId(),
+                req.getGoodsList(), req.getUserCouponIdList(), true);
         TradingOrderAmountVo orderAmount = tradePreActionResultVo.getOrderAmount();
         BigDecimal availableCredit = tradePreActionResultVo.getAvailableCredit();
         List<TradingGoodsVo> tradingGoodsVoList = tradePreActionResultVo.getTradingGoodsVoList();
@@ -152,7 +162,12 @@ public class TradeServiceImpl implements TradeService {
                 // 如果是积分支付，直接返回结果，支付状态是已支付
                 return this.buildSubmitResp(orderNo, true);
             }
-            // 创建预支付信息
+            // 缓存订单信息 
+            TradingOrderInfoVo tradingOrderInfoVo = TradingOrderInfoVo.builder().tradingGoodsVoList(tradingGoodsVoList)
+                    .orderAmount(orderAmount).build();
+            this.cacheService.cacheObject(TRADE_ORDER_INFO_PREFIX + orderNo, tradingOrderInfoVo, Duration.ofMinutes(35),
+                    TRADE_CACHE_NAMESPACE);
+            // 缓存预支付信息
             BaseResult<?> createPrePaymentResult = this.createPrePayment(orderNo, tradingGoodsVoList, orderAmount, req);
             if (!createPrePaymentResult.getSuccess()) {
                 throw BEBuilder.exception("创建预支付信息失败！");
@@ -163,14 +178,16 @@ public class TradeServiceImpl implements TradeService {
         } catch (Exception e) {
             // 异常时回滚已预占的资源
             log.error("确认下单失败: orderNo={}, userId={}, error={}", orderNo, userId, e.getMessage(), e);
-            this.rollbackResources(orderNo, tradingGoodsVoList, req.getUserCouponIdList(), stockLocked, orderCreated, creditFrozen, couponLocked, userId, orderAmount);
+            this.rollbackResources(orderNo, tradingGoodsVoList, req.getUserCouponIdList(), stockLocked, orderCreated,
+                    creditFrozen, couponLocked, userId, orderAmount);
             throw e;
         }
     }
 
     @Override
     public BaseResult<?> cannelOrderByWaitPay(TradeCannelReq req) {
-        CancelOrderReq cancelOrderReq = CancelOrderReq.builder().orderNo(req.getOrderNo()).userId(req.getUserId()).cancelRemark(req.getCancelReason()).build();
+        CancelOrderReq cancelOrderReq = CancelOrderReq.builder().orderNo(req.getOrderNo()).userId(req.getUserId())
+                .cancelRemark(req.getCancelReason()).build();
         BaseResult<CancelOrderResp> cancelResult = this.orderInfoApi.cancelOrder(cancelOrderReq);
         if (!cancelResult.getSuccess()) {
             return cancelResult;
@@ -184,14 +201,14 @@ public class TradeServiceImpl implements TradeService {
                 goodsInfoDto.setGoodsId(orderGoods.getGoodsId());
                 GoodsSkuDto goodsSkuDto = new GoodsSkuDto();
                 goodsSkuDto.setGoodsSkuId(orderGoods.getGoodsSkuId());
-                tradingGoodsVoList.add(TradingGoodsVo.builder().goodsInfo(goodsInfoDto).goodsSku(goodsSkuDto).count(orderGoods.getGoodsCount()).build());
+                tradingGoodsVoList.add(TradingGoodsVo.builder().goodsInfo(goodsInfoDto).goodsSku(goodsSkuDto)
+                        .count(orderGoods.getGoodsCount()).build());
             });
         }
         // 释放商品库存
         this.releaseGoodsStock(cancelOrderResp.getOrderNo(), tradingGoodsVoList);
         return BRBuilder.successResult();
     }
-
 
     /**
      * 交易预处理
@@ -202,10 +219,15 @@ public class TradeServiceImpl implements TradeService {
      * @param couponIdList 优惠券ID列表
      * @return 交易预处理结果
      */
-    private TradePreActionResultVo tradePreAction(String userId, String addressId, List<TradeGoods> goodsList, List<String> couponIdList) {
-        UserInfoResp userInfo = this.userInfoApi.infoAndValue(userId);
-        // 校验用户信息
-        BigDecimal availableCredit = this.checkUserInfoAndGetAvailableCredit(userInfo);
+    private TradePreActionResultVo tradePreAction(String userId, String addressId, List<TradeGoods> goodsList,
+            List<String> couponIdList, boolean checkUserValue) {
+        // 获取用户可用积分
+        BigDecimal availableCredit = BigDecimal.ZERO;
+        if (checkUserValue) {
+            UserValueDto userValueDto = this.userValueApi.queryById(userId);
+            availableCredit = Optional.ofNullable(userValueDto).map(UserValueDto::getAvailableCredit)
+                    .orElse(BigDecimal.ZERO);
+        }
         // 转换为TradingGoodsVo
         List<TradingGoodsVo> tradingGoodsVoList = this.convertToTradingGoodsVo(goodsList);
         UserAddressDto userAddressDto = null;
@@ -217,7 +239,8 @@ public class TradeServiceImpl implements TradeService {
         }
         // 计算订单金额
         TradingOrderAmountVo orderAmount = this.calculateOrderAmount(tradingGoodsVoList, userAddressDto, couponIdList);
-        return TradePreActionResultVo.builder().tradingGoodsVoList(tradingGoodsVoList).availableCredit(availableCredit).userInfo(userInfo).userAddress(userAddressDto).orderAmount(orderAmount).build();
+        return TradePreActionResultVo.builder().tradingGoodsVoList(tradingGoodsVoList).availableCredit(availableCredit)
+                .userAddress(userAddressDto).orderAmount(orderAmount).build();
     }
 
     /**
@@ -228,8 +251,11 @@ public class TradeServiceImpl implements TradeService {
      * @param tradingOrderAmountVo 订单金额信息
      * @return 支付Token
      */
-    private BaseResult<?> createPrePayment(String orderNo, List<TradingGoodsVo> tradingGoodsVoList, TradingOrderAmountVo tradingOrderAmountVo, TradeSubmitReq req) {
-        PrePaymentReq prePaymentReq = PrePaymentReq.builder().userId(req.getUserId()).thirdAccount(req.getThirdAccount()).orderNo(orderNo).actualPayAmount(tradingOrderAmountVo.getActualPayAmount()).build();
+    private void cachePrePayment(String orderNo, List<TradingGoodsVo> tradingGoodsVoList,
+            TradingOrderAmountVo tradingOrderAmountVo, TradeSubmitReq req) {
+        PrePaymentReq prePaymentReq = PrePaymentReq.builder().userId(req.getUserId())
+                .thirdAccount(req.getThirdAccount()).orderNo(orderNo)
+                .actualPayAmount(tradingOrderAmountVo.getActualPayAmount()).build();
         GoodsInfoDto goodsInfo = tradingGoodsVoList.getFirst().getGoodsInfo();
         GoodsSkuDto goodsSku = tradingGoodsVoList.getFirst().getGoodsSku();
         String goodsName = goodsInfo.getGoodsName();
@@ -238,7 +264,7 @@ public class TradeServiceImpl implements TradeService {
         }
         String goodsDesc = goodsName.trim() + " 等 共计：" + tradingGoodsVoList.size() + "件商品";
         prePaymentReq.setOrderDesc(goodsDesc);
-        return this.payApi.prePayment(prePaymentReq);
+        this.cacheService.cacheObject(TRADE_TOKEN_PREFIX + orderNo, prePaymentReq, TRADE_CACHE_NAMESPACE);
     }
 
     /**
@@ -261,13 +287,15 @@ public class TradeServiceImpl implements TradeService {
         return Optional.ofNullable(userValue.getAvailableCredit()).orElse(BigDecimal.ZERO);
     }
 
-    private TradingOrderAmountVo calculateOrderAmount(List<TradingGoodsVo> tradingGoodsVoList, UserAddressDto userAddress, List<String> couponIdList) {
+    private TradingOrderAmountVo calculateOrderAmount(List<TradingGoodsVo> tradingGoodsVoList,
+            UserAddressDto userAddress, List<String> couponIdList) {
         BigDecimal goodsAmount = this.calculateGoodsAmount(tradingGoodsVoList);
         BigDecimal postageAmount = this.calculatePostageAmount(userAddress);
         BigDecimal discountAmount = this.calculateCouponAmount(couponIdList);
         BigDecimal totalAmount = goodsAmount.add(postageAmount);
         BigDecimal actualPayAmount = totalAmount.subtract(discountAmount);
-        return TradingOrderAmountVo.builder().goodsAmount(goodsAmount).postageAmount(postageAmount).discountAmount(discountAmount).totalAmount(totalAmount).actualPayAmount(actualPayAmount).build();
+        return TradingOrderAmountVo.builder().goodsAmount(goodsAmount).postageAmount(postageAmount)
+                .discountAmount(discountAmount).totalAmount(totalAmount).actualPayAmount(actualPayAmount).build();
     }
 
     /**
@@ -304,7 +332,8 @@ public class TradeServiceImpl implements TradeService {
             } else if (!Objects.equals(firstMerchantId, currentMerchantId)) {
                 throw BEBuilder.exception("不支持跨商家下单，请分开下单！");
             }
-            TradingGoodsVo tradingGoodsVo = TradingGoodsVo.builder().goodsInfo(goodsInfo).count(goods.getCount()).build();
+            TradingGoodsVo tradingGoodsVo = TradingGoodsVo.builder().goodsInfo(goodsInfo).count(goods.getCount())
+                    .build();
             if (EmptyUtil.isNotEmpty(goods.getGoodsSkuId())) {
                 GoodsSkuDto goodsSku = this.goodsInfoApi.querySkuById(goods.getGoodsSkuId());
                 if (goodsSku == null) {
@@ -338,12 +367,14 @@ public class TradeServiceImpl implements TradeService {
      * @return 商品金额
      */
     private BigDecimal calculateGoodsAmount(List<TradingGoodsVo> tradingGoodsVoList) {
-        final BigDecimal[] goodsAmountTemp = new BigDecimal[]{BigDecimal.ZERO};
+        final BigDecimal[] goodsAmountTemp = new BigDecimal[] { BigDecimal.ZERO };
         tradingGoodsVoList.forEach(tradingGoodsVo -> {
             if (EmptyUtil.isEmpty(tradingGoodsVo.getGoodsSku())) {
-                goodsAmountTemp[0] = goodsAmountTemp[0].add(tradingGoodsVo.getGoodsInfo().getSalePrice().multiply(BigDecimal.valueOf(tradingGoodsVo.getCount())));
+                goodsAmountTemp[0] = goodsAmountTemp[0].add(tradingGoodsVo.getGoodsInfo().getSalePrice()
+                        .multiply(BigDecimal.valueOf(tradingGoodsVo.getCount())));
             } else {
-                goodsAmountTemp[0] = goodsAmountTemp[0].add(tradingGoodsVo.getGoodsSku().getSalePrice().multiply(BigDecimal.valueOf(tradingGoodsVo.getCount())));
+                goodsAmountTemp[0] = goodsAmountTemp[0].add(tradingGoodsVo.getGoodsSku().getSalePrice()
+                        .multiply(BigDecimal.valueOf(tradingGoodsVo.getCount())));
             }
         });
         return goodsAmountTemp[0];
@@ -438,7 +469,12 @@ public class TradeServiceImpl implements TradeService {
     private OrderGoodsStockOptVo createOrderGoodsStockOptVo(String orderNo, List<TradingGoodsVo> tradingGoodsVoList) {
         OrderGoodsStockOptVo orderGoodsStockOptVo = new OrderGoodsStockOptVo();
         orderGoodsStockOptVo.setOrderNo(orderNo);
-        List<GoodsStockVo> stockOptList = tradingGoodsVoList.stream().map(goods -> GoodsStockVo.builder().goodsId(goods.getGoodsInfo().getGoodsId()).goodsSkuId(EmptyUtil.isNotEmpty(goods.getGoodsSku()) ? goods.getGoodsSku().getGoodsSkuId() : null).count(goods.getCount()).build()).collect(Collectors.toList());
+        List<GoodsStockVo> stockOptList = tradingGoodsVoList.stream()
+                .map(goods -> GoodsStockVo.builder().goodsId(goods.getGoodsInfo().getGoodsId())
+                        .goodsSkuId(
+                                EmptyUtil.isNotEmpty(goods.getGoodsSku()) ? goods.getGoodsSku().getGoodsSkuId() : null)
+                        .count(goods.getCount()).build())
+                .collect(Collectors.toList());
         orderGoodsStockOptVo.setGoodsStockOptVoList(stockOptList);
         return orderGoodsStockOptVo;
     }
@@ -457,12 +493,15 @@ public class TradeServiceImpl implements TradeService {
         try {
             BaseResult<?> result = this.userValueApi.freezeValue(req);
             if (!result.getSuccess()) {
-                log.error("冻结积分失败: userId={}, bizType={}, bizId={}, changeCase={}, amount={}, msg={}", userId, "TRADE", orderNo, "确认下单-冻结积分", amount, result.getMsg());
+                log.error("冻结积分失败: userId={}, bizType={}, bizId={}, changeCase={}, amount={}, msg={}", userId, "TRADE",
+                        orderNo, "确认下单-冻结积分", amount, result.getMsg());
                 throw BEBuilder.exception(EmptyUtil.isNotEmpty(result.getMsg()) ? result.getMsg() : "冻结积分失败！");
             }
-            log.debug("冻结积分成功: userId={}, bizType={}, bizId={}, changeCase={}, amount={}", userId, "TRADE", orderNo, "确认下单-冻结积分", amount);
+            log.debug("冻结积分成功: userId={}, bizType={}, bizId={}, changeCase={}, amount={}", userId, "TRADE", orderNo,
+                    "确认下单-冻结积分", amount);
         } catch (Exception e) {
-            log.error("冻结积分异常: userId={}, bizType={}, bizId={}, changeCase={}, amount={}", userId, "TRADE", orderNo, "确认下单-冻结积分", amount, e);
+            log.error("冻结积分异常: userId={}, bizType={}, bizId={}, changeCase={}, amount={}", userId, "TRADE", orderNo,
+                    "确认下单-冻结积分", amount, e);
             throw BEBuilder.exception(EmptyUtil.isNotEmpty(e.getMessage()) ? e.getMessage() : "冻结积分失败！");
         }
     }
@@ -480,10 +519,12 @@ public class TradeServiceImpl implements TradeService {
                 .amount(amount).bizType("Order").bizId(orderNo).changeCase("确认下单-实扣积分").build();
         BaseResult<?> result = this.userValueApi.confirmValue(req);
         if (!result.getSuccess()) {
-            log.error("实扣积分失败: userId={}, bizType={}, bizId={}, changeCase={}, amount={}, msg={}", userId, "TRADE", orderNo, "确认下单-实扣积分", amount, result.getMsg());
+            log.error("实扣积分失败: userId={}, bizType={}, bizId={}, changeCase={}, amount={}, msg={}", userId, "TRADE",
+                    orderNo, "确认下单-实扣积分", amount, result.getMsg());
             throw BEBuilder.exception(EmptyUtil.isNotEmpty(result.getMsg()) ? result.getMsg() : "实扣积分失败！");
         }
-        log.debug("实扣积分成功: userId={}, bizType={}, bizId={}, changeCase={}, amount={}", userId, "TRADE", orderNo, "确认下单-实扣积分", amount);
+        log.debug("实扣积分成功: userId={}, bizType={}, bizId={}, changeCase={}, amount={}", userId, "TRADE", orderNo,
+                "确认下单-实扣积分", amount);
     }
 
     /**
@@ -499,9 +540,11 @@ public class TradeServiceImpl implements TradeService {
                 .amount(amount).bizType("Order").bizId(orderNo).changeCase("下单失败-释放积分").build();
         BaseResult<?> result = this.userValueApi.releaseValue(req);
         if (!result.getSuccess()) {
-            log.warn("释放积分失败: userId={}, bizType={}, bizId={}, changeCase={}, amount={}, msg={}", userId, "TRADE", orderNo, "下单失败-释放积分", amount, result.getMsg());
+            log.warn("释放积分失败: userId={}, bizType={}, bizId={}, changeCase={}, amount={}, msg={}", userId, "TRADE",
+                    orderNo, "下单失败-释放积分", amount, result.getMsg());
         } else {
-            log.debug("释放积分成功: userId={}, bizType={}, bizId={}, changeCase={}, amount={}", userId, "TRADE", orderNo, "下单失败-释放积分", amount);
+            log.debug("释放积分成功: userId={}, bizType={}, bizId={}, changeCase={}, amount={}", userId, "TRADE", orderNo,
+                    "下单失败-释放积分", amount);
         }
     }
 
@@ -537,7 +580,8 @@ public class TradeServiceImpl implements TradeService {
      * @param tradingGoodsVoList 商品列表
      * @param orderAmount        订单金额信息
      */
-    private void createTradeOrder(TradeSubmitReq req, String orderNo, List<TradingGoodsVo> tradingGoodsVoList, TradingOrderAmountVo orderAmount) {
+    private void createTradeOrder(TradeSubmitReq req, String orderNo, List<TradingGoodsVo> tradingGoodsVoList,
+            TradingOrderAmountVo orderAmount) {
         // 获取商家信息（取第一个商品的商家信息）
         GoodsInfoDto firstGoods = tradingGoodsVoList.getFirst().getGoodsInfo();
 
@@ -556,10 +600,18 @@ public class TradeServiceImpl implements TradeService {
         Integer dispatchType = this.determineDispatchType(req);
 
         // 构建创建订单请求
-        CreateOrderReq createOrderReq = CreateOrderReq.builder().orderNo(orderNo).userId(req.getUserId()).dispatchType(dispatchType).payType(payType).payStatus(payStatus).orderSource(OrderSourceEnum.ONLINE_STORE.getCode()) // 线上商城
+        CreateOrderReq createOrderReq = CreateOrderReq.builder().orderNo(orderNo).userId(req.getUserId())
+                .dispatchType(dispatchType).payType(payType).payStatus(payStatus)
+                .orderSource(OrderSourceEnum.ONLINE_STORE.getCode()) // 线上商城
                 .orderType(OrderTypeEnum.ONLINE.getCode()) // 线上
                 .clientType(Optional.ofNullable(req.getClientType()).orElse(ClientTypeEnum.MINI_PROGRAM.getCode())) // 小程序
-                .merchantId(firstGoods.getMerchantId()).merchantName(firstGoods.getMerchantName()).agentId(firstGoods.getAgentId()).agentName(firstGoods.getAgentName()).userCouponIds(req.getUserCouponIdList()).goodsAmount(orderAmount.getGoodsAmount()).discountAmount(orderAmount.getDiscountAmount()).postageAmount(orderAmount.getPostageAmount()).totalAmount(orderAmount.getTotalAmount()).actualPayAmount(orderAmount.getActualPayAmount()).discountAfterAmount(orderAmount.getDiscountAfterAmount()).goodsCount(goodsCount).goodsList(goodsItemList).build();
+                .merchantId(firstGoods.getMerchantId()).merchantName(firstGoods.getMerchantName())
+                .agentId(firstGoods.getAgentId()).agentName(firstGoods.getAgentName())
+                .userCouponIds(req.getUserCouponIdList()).goodsAmount(orderAmount.getGoodsAmount())
+                .discountAmount(orderAmount.getDiscountAmount()).postageAmount(orderAmount.getPostageAmount())
+                .totalAmount(orderAmount.getTotalAmount()).actualPayAmount(orderAmount.getActualPayAmount())
+                .discountAfterAmount(orderAmount.getDiscountAfterAmount()).goodsCount(goodsCount)
+                .goodsList(goodsItemList).build();
 
         BaseResult<CreateOrderResp> result = this.orderInfoApi.createOrder(createOrderReq);
         if (!result.getSuccess()) {
@@ -579,9 +631,12 @@ public class TradeServiceImpl implements TradeService {
         return tradingGoodsVoList.stream().map(goods -> {
             GoodsInfoDto goodsInfo = goods.getGoodsInfo();
             GoodsSkuDto goodsSku = goods.getGoodsSku();
-            OrderGoodsItem item = new OrderGoodsItem().setGoodsId(goodsInfo.getGoodsId()).setGoodsName(goodsInfo.getGoodsName()).setGoodsNo(goodsInfo.getGoodsNo()).setGoodsPic(goodsInfo.getCoverImg()).setGoodsCount(goods.getCount());
+            OrderGoodsItem item = new OrderGoodsItem().setGoodsId(goodsInfo.getGoodsId())
+                    .setGoodsName(goodsInfo.getGoodsName()).setGoodsNo(goodsInfo.getGoodsNo())
+                    .setGoodsPic(goodsInfo.getCoverImg()).setGoodsCount(goods.getCount());
             if (EmptyUtil.isNotEmpty(goodsSku)) {
-                item.setGoodsSkuId(goodsSku.getGoodsSkuId()).setGoodsSkuName(goodsSku.getGoodsSkuName()).setGoodsSkuNo(goodsSku.getGoodsSkuNo()).setGoodsPrice(goodsSku.getSalePrice());
+                item.setGoodsSkuId(goodsSku.getGoodsSkuId()).setGoodsSkuName(goodsSku.getGoodsSkuName())
+                        .setGoodsSkuNo(goodsSku.getGoodsSkuNo()).setGoodsPrice(goodsSku.getSalePrice());
             } else {
                 item.setGoodsPrice(goodsInfo.getSalePrice());
             }
@@ -618,7 +673,9 @@ public class TradeServiceImpl implements TradeService {
      * @param userId             用户ID
      * @param orderAmount        订单金额信息
      */
-    private void rollbackResources(String orderNo, List<TradingGoodsVo> tradingGoodsVoList, List<String> couponIdList, boolean stockLocked, boolean orderCreated, boolean creditFrozen, boolean couponLocked, String userId, TradingOrderAmountVo orderAmount) {
+    private void rollbackResources(String orderNo, List<TradingGoodsVo> tradingGoodsVoList, List<String> couponIdList,
+            boolean stockLocked, boolean orderCreated, boolean creditFrozen, boolean couponLocked, String userId,
+            TradingOrderAmountVo orderAmount) {
         log.warn("开始回滚资源: orderNo={}", orderNo);
         // 1. 回滚库存（最优先）
         if (stockLocked) {
