@@ -7,6 +7,8 @@ import com.mcst.common.enums.order.OrderSourceEnum;
 import com.mcst.common.enums.order.OrderTypeEnum;
 import com.mcst.common.enums.pay.PayStatusEnum;
 import com.mcst.common.enums.pay.PayTypeEnum;
+import com.mcst.common.enums.trade.TradeTypeEnum;
+import com.mcst.common.vo.PrePaymentVo;
 import com.mcst.easyfk.cache.api.ICacheService;
 import com.mcst.easyfk.core.builders.BEBuilder;
 import com.mcst.easyfk.core.builders.BRBuilder;
@@ -25,8 +27,6 @@ import com.mcst.order.api.request.CreateOrderReq;
 import com.mcst.order.api.request.OrderGoodsItem;
 import com.mcst.order.api.response.CancelOrderResp;
 import com.mcst.order.api.response.CreateOrderResp;
-import com.mcst.trading.api.IPayApi;
-import com.mcst.trading.api.request.PrePaymentReq;
 import com.mcst.trading.api.request.TradeCannelReq;
 import com.mcst.trading.api.request.TradePreviewReq;
 import com.mcst.trading.api.request.TradeSubmitReq;
@@ -37,24 +37,25 @@ import com.mcst.trading.server.service.TradeService;
 import com.mcst.trading.server.vo.TradePreActionResultVo;
 import com.mcst.trading.server.vo.TradingGoodsVo;
 import com.mcst.trading.server.vo.TradingOrderAmountVo;
+import com.mcst.trading.server.vo.TradingOrderInfoVo;
 import com.mcst.user.api.IUserAddressApi;
-import com.mcst.user.api.IUserInfoApi;
 import com.mcst.user.api.IUserValueApi;
 import com.mcst.user.api.dto.UserAddressDto;
 import com.mcst.user.api.dto.UserValueDto;
 import com.mcst.user.api.request.UserValueChangeReq;
-import com.mcst.user.api.response.UserInfoResp;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
-import javax.xml.datatype.Duration;
+import static com.mcst.common.constance.pay.PayConstance.PAYMENT_CACHE_NAMESPACE;
+import static com.mcst.common.constance.pay.PayConstance.PAYMENT_ORDER_INFO_PREFIX;
 
 /**
  * 交易聚合服务 - 实现类
@@ -73,9 +74,6 @@ public class TradeServiceImpl implements TradeService {
     private IOrderInfoApi orderInfoApi;
 
     @Resource
-    private IUserInfoApi userInfoApi;
-
-    @Resource
     private IUserValueApi userValueApi;
 
     @Resource
@@ -83,9 +81,6 @@ public class TradeServiceImpl implements TradeService {
 
     @Resource
     private IUserAddressApi userAddressApi;
-
-    @Resource
-    private IPayApi payApi;
 
     @Override
     public TradePreviewResp previewOrder(TradePreviewReq req) {
@@ -164,14 +159,11 @@ public class TradeServiceImpl implements TradeService {
             }
             // 缓存订单信息 
             TradingOrderInfoVo tradingOrderInfoVo = TradingOrderInfoVo.builder().tradingGoodsVoList(tradingGoodsVoList)
-                    .orderAmount(orderAmount).build();
+                    .orderAmount(orderAmount).tradeType(TradeTypeEnum.MALL.getCode()).build();
             this.cacheService.cacheObject(TRADE_ORDER_INFO_PREFIX + orderNo, tradingOrderInfoVo, Duration.ofMinutes(35),
                     TRADE_CACHE_NAMESPACE);
             // 缓存预支付信息
-            BaseResult<?> createPrePaymentResult = this.createPrePayment(orderNo, tradingGoodsVoList, orderAmount, req);
-            if (!createPrePaymentResult.getSuccess()) {
-                throw BEBuilder.exception("创建预支付信息失败！");
-            }
+            this.cachePrePayment(orderNo, tradingGoodsVoList, orderAmount, req);
             // 发送延时取消订单的MQ消息
             // this.sendDelayCloseOrderNq(orderNo);
             return this.buildSubmitResp(orderNo, false);
@@ -220,7 +212,7 @@ public class TradeServiceImpl implements TradeService {
      * @return 交易预处理结果
      */
     private TradePreActionResultVo tradePreAction(String userId, String addressId, List<TradeGoods> goodsList,
-            List<String> couponIdList, boolean checkUserValue) {
+                                                  List<String> couponIdList, boolean checkUserValue) {
         // 获取用户可用积分
         BigDecimal availableCredit = BigDecimal.ZERO;
         if (checkUserValue) {
@@ -252,8 +244,8 @@ public class TradeServiceImpl implements TradeService {
      * @return 支付Token
      */
     private void cachePrePayment(String orderNo, List<TradingGoodsVo> tradingGoodsVoList,
-            TradingOrderAmountVo tradingOrderAmountVo, TradeSubmitReq req) {
-        PrePaymentReq prePaymentReq = PrePaymentReq.builder().userId(req.getUserId())
+                                 TradingOrderAmountVo tradingOrderAmountVo, TradeSubmitReq req) {
+        PrePaymentVo prePaymentReq = PrePaymentVo.builder().userId(req.getUserId())
                 .thirdAccount(req.getThirdAccount()).orderNo(orderNo)
                 .actualPayAmount(tradingOrderAmountVo.getActualPayAmount()).build();
         GoodsInfoDto goodsInfo = tradingGoodsVoList.getFirst().getGoodsInfo();
@@ -262,33 +254,14 @@ public class TradeServiceImpl implements TradeService {
         if (EmptyUtil.isNotEmpty(goodsSku)) {
             goodsName = goodsName.trim() + " " + goodsSku.getGoodsSkuName().trim();
         }
-        String goodsDesc = goodsName.trim() + " 等 共计：" + tradingGoodsVoList.size() + "件商品";
+        String goodsDesc = goodsName.trim() + " 等 共计：" + tradingGoodsVoList.size() + "种商品";
         prePaymentReq.setOrderDesc(goodsDesc);
-        this.cacheService.cacheObject(TRADE_TOKEN_PREFIX + orderNo, prePaymentReq, TRADE_CACHE_NAMESPACE);
+        this.cacheService.cacheObject(PAYMENT_ORDER_INFO_PREFIX + orderNo, prePaymentReq, Duration.ofSeconds(60), PAYMENT_CACHE_NAMESPACE);
     }
 
-    /**
-     * 校验用户信息
-     * 如果用户信息不存在或被禁用，则抛出异常，禁止交易
-     *
-     * @param userInfo 用户ID
-     */
-    private BigDecimal checkUserInfoAndGetAvailableCredit(UserInfoResp userInfo) {
-        if (userInfo == null) {
-            throw BEBuilder.exception("用户信息错误！");
-        }
-        if (0 != userInfo.getForbiddenFlag()) {
-            throw BEBuilder.exception("用户被禁用！");
-        }
-        UserValueDto userValue = userInfo.getUserValut();
-        if (EmptyUtil.isEmpty(userValue)) {
-            return BigDecimal.ZERO;
-        }
-        return Optional.ofNullable(userValue.getAvailableCredit()).orElse(BigDecimal.ZERO);
-    }
 
     private TradingOrderAmountVo calculateOrderAmount(List<TradingGoodsVo> tradingGoodsVoList,
-            UserAddressDto userAddress, List<String> couponIdList) {
+                                                      UserAddressDto userAddress, List<String> couponIdList) {
         BigDecimal goodsAmount = this.calculateGoodsAmount(tradingGoodsVoList);
         BigDecimal postageAmount = this.calculatePostageAmount(userAddress);
         BigDecimal discountAmount = this.calculateCouponAmount(couponIdList);
@@ -367,7 +340,7 @@ public class TradeServiceImpl implements TradeService {
      * @return 商品金额
      */
     private BigDecimal calculateGoodsAmount(List<TradingGoodsVo> tradingGoodsVoList) {
-        final BigDecimal[] goodsAmountTemp = new BigDecimal[] { BigDecimal.ZERO };
+        final BigDecimal[] goodsAmountTemp = new BigDecimal[]{BigDecimal.ZERO};
         tradingGoodsVoList.forEach(tradingGoodsVo -> {
             if (EmptyUtil.isEmpty(tradingGoodsVo.getGoodsSku())) {
                 goodsAmountTemp[0] = goodsAmountTemp[0].add(tradingGoodsVo.getGoodsInfo().getSalePrice()
@@ -581,7 +554,7 @@ public class TradeServiceImpl implements TradeService {
      * @param orderAmount        订单金额信息
      */
     private void createTradeOrder(TradeSubmitReq req, String orderNo, List<TradingGoodsVo> tradingGoodsVoList,
-            TradingOrderAmountVo orderAmount) {
+                                  TradingOrderAmountVo orderAmount) {
         // 获取商家信息（取第一个商品的商家信息）
         GoodsInfoDto firstGoods = tradingGoodsVoList.getFirst().getGoodsInfo();
 
@@ -674,8 +647,8 @@ public class TradeServiceImpl implements TradeService {
      * @param orderAmount        订单金额信息
      */
     private void rollbackResources(String orderNo, List<TradingGoodsVo> tradingGoodsVoList, List<String> couponIdList,
-            boolean stockLocked, boolean orderCreated, boolean creditFrozen, boolean couponLocked, String userId,
-            TradingOrderAmountVo orderAmount) {
+                                   boolean stockLocked, boolean orderCreated, boolean creditFrozen, boolean couponLocked, String userId,
+                                   TradingOrderAmountVo orderAmount) {
         log.warn("开始回滚资源: orderNo={}", orderNo);
         // 1. 回滚库存（最优先）
         if (stockLocked) {

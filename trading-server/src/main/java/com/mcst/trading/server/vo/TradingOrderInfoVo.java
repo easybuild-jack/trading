@@ -1,15 +1,12 @@
 package com.mcst.trading.server.vo;
 
-import java.io.Serializable;
-import java.util.List;
-
-import com.mcst.goods.api.dto.GoodsInfoDto;
-import com.mcst.goods.api.dto.GoodsSkuDto;
-
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+
+import java.io.Serializable;
+import java.util.List;
 
 /**
  * 正在交易中的订单信息，用于缓存以便后续的业务操作
@@ -28,5 +25,11 @@ public class TradingOrderInfoVo implements Serializable {
      * 订单金额信息
      */
     private TradingOrderAmountVo orderAmount;
+
+
+    /**
+     * 交易类型 MALL-商城订单 POINTS-积分充值 BALANCE-余额充值 MEMBER-会员续费
+     */
+    private String tradeType;
 
 }
