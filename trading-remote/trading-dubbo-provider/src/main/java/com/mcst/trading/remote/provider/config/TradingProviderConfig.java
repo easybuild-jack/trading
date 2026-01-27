@@ -1,8 +1,10 @@
 package com.mcst.trading.remote.provider.config;
 
 import com.mcst.trading.remote.IMallTradeRemote;
+import com.mcst.trading.remote.IQuickTradeRemote;
 import com.mcst.trading.remote.ITradeCallbackRemote;
 import com.mcst.trading.remote.provider.impl.MallTradeRemoteImpl;
+import com.mcst.trading.remote.provider.impl.QuickTradeRemoteImpl;
 import com.mcst.trading.remote.provider.impl.TradeCallbackRemoteImpl;
 import org.apache.dubbo.config.ServiceConfig;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -25,6 +27,15 @@ public class TradingProviderConfig {
         ServiceConfig<IMallTradeRemote> serviceConfig = new ServiceConfig<>();
         serviceConfig.setInterface(IMallTradeRemote.class);
         serviceConfig.setRef(mallTradeRemote);
+        serviceConfig.export();
+        return serviceConfig;
+    }
+
+    @Bean
+    public ServiceConfig<IQuickTradeRemote> quickTradeRemoteServiceConfig(QuickTradeRemoteImpl quickTradeRemote) {
+        ServiceConfig<IQuickTradeRemote> serviceConfig = new ServiceConfig<>();
+        serviceConfig.setInterface(IQuickTradeRemote.class);
+        serviceConfig.setRef(quickTradeRemote);
         serviceConfig.export();
         return serviceConfig;
     }

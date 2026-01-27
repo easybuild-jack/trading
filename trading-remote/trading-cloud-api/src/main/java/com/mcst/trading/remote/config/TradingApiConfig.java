@@ -2,8 +2,10 @@ package com.mcst.trading.remote.config;
 
 
 import com.mcst.trading.api.IMallTradeApi;
+import com.mcst.trading.api.IQuickTradeApi;
 import com.mcst.trading.api.ITradeCallbackApi;
 import com.mcst.trading.remote.impl.MallTradeApiScImpl;
+import com.mcst.trading.remote.impl.QuickTradeApiScImpl;
 import com.mcst.trading.remote.impl.TradeCallbackScImpl;
 import com.mcst.trading.remote.properties.TradingApiProperties;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -23,6 +25,12 @@ public class TradingApiConfig {
     @ConditionalOnMissingBean
     public IMallTradeApi mallTradeApi() {
         return new MallTradeApiScImpl();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public IQuickTradeApi quickTradeApi() {
+        return new QuickTradeApiScImpl();
     }
 
     @Bean

@@ -1,12 +1,16 @@
 package com.mcst.trading.server.config;
 
 import com.mcst.trading.api.IMallTradeApi;
+import com.mcst.trading.api.IQuickTradeApi;
 import com.mcst.trading.api.ITradeCallbackApi;
 import com.mcst.trading.server.impl.MallTradeApiServerImpl;
+import com.mcst.trading.server.impl.QuickTradeApiServerImpl;
 import com.mcst.trading.server.impl.TradeCallbackApiServerImpl;
 import com.mcst.trading.server.service.IMallTradeService;
+import com.mcst.trading.server.service.IQuickTradeService;
 import com.mcst.trading.server.service.ITradeCallbackService;
 import com.mcst.trading.server.service.impl.MallTradeServiceImpl;
+import com.mcst.trading.server.service.impl.QuickTradeServiceImpl;
 import com.mcst.trading.server.service.impl.TradeCallbackServiceImpl;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -33,6 +37,11 @@ public class TradingServerConfig {
         return new MallTradeApiServerImpl();
     }
 
+    @Bean
+    @ConditionalOnMissingBean
+    public IQuickTradeApi quickTradeApi() {
+        return new QuickTradeApiServerImpl();
+    }
 
     @Bean
     @ConditionalOnMissingBean
@@ -46,5 +55,10 @@ public class TradingServerConfig {
         return new MallTradeServiceImpl();
     }
 
+    @Bean
+    @ConditionalOnMissingBean
+    public IQuickTradeService quickTradeService() {
+        return new QuickTradeServiceImpl();
+    }
 
 }
