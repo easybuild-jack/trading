@@ -1,5 +1,6 @@
 package com.mcst.trading.api;
 
+import com.mcst.common.vo.payment.PaySuccessCallbackVo;
 import com.mcst.trading.api.request.TradePreviewReq;
 import com.mcst.trading.api.response.TradePreviewResp;
 import com.mcst.trading.api.response.TradeSubmitResp;
@@ -32,5 +33,12 @@ public interface ITradeApi {
      * @return 通用响应结果
      */
     BaseResult<?> cannelOrderByWaitPay(TradeCannelReq req);
+
+
+    /**
+     * 支付成功回调
+     * @param paySuccessCallback 支付成功回调参数对象
+     */
+    BaseResult<?> paySuccessCallback(PaySuccessCallbackVo paySuccessCallback);
 
 }

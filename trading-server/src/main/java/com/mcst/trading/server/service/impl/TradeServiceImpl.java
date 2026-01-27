@@ -8,7 +8,8 @@ import com.mcst.common.enums.order.OrderTypeEnum;
 import com.mcst.common.enums.pay.PayStatusEnum;
 import com.mcst.common.enums.pay.PayTypeEnum;
 import com.mcst.common.enums.trade.TradeTypeEnum;
-import com.mcst.common.vo.PrePaymentVo;
+import com.mcst.common.vo.payment.PaySuccessCallbackVo;
+import com.mcst.common.vo.payment.PrePaymentVo;
 import com.mcst.easyfk.cache.api.ICacheService;
 import com.mcst.easyfk.core.builders.BEBuilder;
 import com.mcst.easyfk.core.builders.BRBuilder;
@@ -33,7 +34,7 @@ import com.mcst.trading.api.request.TradeSubmitReq;
 import com.mcst.trading.api.response.TradePreviewResp;
 import com.mcst.trading.api.response.TradeSubmitResp;
 import com.mcst.trading.api.vo.TradeGoods;
-import com.mcst.trading.server.service.TradeService;
+import com.mcst.trading.server.service.ITradeService;
 import com.mcst.trading.server.vo.TradePreActionResultVo;
 import com.mcst.trading.server.vo.TradingGoodsVo;
 import com.mcst.trading.server.vo.TradingOrderAmountVo;
@@ -61,7 +62,7 @@ import static com.mcst.common.constance.pay.PayConstance.PAYMENT_ORDER_INFO_PREF
  * 交易聚合服务 - 实现类
  */
 @Slf4j
-public class TradeServiceImpl implements TradeService {
+public class TradeServiceImpl implements ITradeService {
 
     private static final String TRADE_CACHE_NAMESPACE = "Trading";
     private static final String TRADE_TOKEN_PREFIX = "Token:";
@@ -202,6 +203,12 @@ public class TradeServiceImpl implements TradeService {
         return BRBuilder.successResult();
     }
 
+
+    @Override
+    public BaseResult<?> paySuccessCallback(PaySuccessCallbackVo paySuccessCallback) {
+        return null;
+    }
+
     /**
      * 交易预处理
      *
@@ -241,7 +248,6 @@ public class TradeServiceImpl implements TradeService {
      *
      * @param tradingGoodsVoList   商品列表
      * @param tradingOrderAmountVo 订单金额信息
-     * @return 支付Token
      */
     private void cachePrePayment(String orderNo, List<TradingGoodsVo> tradingGoodsVoList,
                                  TradingOrderAmountVo tradingOrderAmountVo, TradeSubmitReq req) {
