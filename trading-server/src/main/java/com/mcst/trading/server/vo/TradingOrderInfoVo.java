@@ -16,6 +16,16 @@ import java.util.List;
 @AllArgsConstructor
 @NoArgsConstructor
 public class TradingOrderInfoVo implements Serializable {
+
+    /**
+     * 用户ID
+     */
+    private String userId;
+
+    /**
+     * 用户优惠券信息列表
+     */
+    private List<String> userCouponIdList;
     /**
      * 商品信息列表
      */
@@ -31,5 +41,6 @@ public class TradingOrderInfoVo implements Serializable {
      * 交易类型 MALL-商城订单 POINTS-积分充值 BALANCE-余额充值 MEMBER-会员续费
      */
     private String tradeType;
+
 
 }

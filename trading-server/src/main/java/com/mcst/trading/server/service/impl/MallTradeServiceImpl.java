@@ -160,7 +160,7 @@ public class MallTradeServiceImpl implements IMallTradeService {
             }
             // 缓存订单信息 
             TradingOrderInfoVo tradingOrderInfoVo = TradingOrderInfoVo.builder().tradingGoodsVoList(tradingGoodsVoList)
-                    .orderAmount(orderAmount).tradeType(TradeTypeEnum.MALL.getCode()).build();
+                    .orderAmount(orderAmount).tradeType(TradeTypeEnum.MALL.getCode()).userCouponIdList(req.getUserCouponIdList()).build();
             this.cacheService.cacheObject(TRADE_ORDER_INFO_PREFIX + orderNo, tradingOrderInfoVo, Duration.ofMinutes(35),
                     TRADE_CACHE_NAMESPACE);
             // 缓存预支付信息
@@ -206,7 +206,12 @@ public class MallTradeServiceImpl implements IMallTradeService {
 
     @Override
     public BaseResult<?> paySuccessAction(PaySuccessCallbackVo paySuccessCallback) {
-        return null;
+        TradingOrderInfoVo tradingOrderInfoVo = this.cacheService.queryByKey(TRADE_ORDER_INFO_PREFIX + paySuccessCallback.getOrderNo(), TRADE_CACHE_NAMESPACE);
+        // 实扣库存
+        this.deductGoodsStock(paySuccessCallback.getOrderNo(), tradingOrderInfoVo.getTradingGoodsVoList());
+        // 实扣优惠券
+        this.confirmCoupon(tradingOrderInfoVo.getUserId(), paySuccessCallback.getOrderNo(), tradingOrderInfoVo.getUserCouponIdList());
+        return BRBuilder.successResult();
     }
 
     /**
