@@ -10,9 +10,7 @@ import com.mcst.trading.api.response.TradeSubmitResp;
 import com.mcst.trading.remote.IMallTradeRemote;
 import com.mcst.trading.server.service.IMallTradeService;
 import jakarta.annotation.Resource;
-import org.apache.dubbo.config.annotation.DubboService;
 
-@DubboService
 public class MallTradeRemoteImpl implements IMallTradeRemote {
 
     @Resource

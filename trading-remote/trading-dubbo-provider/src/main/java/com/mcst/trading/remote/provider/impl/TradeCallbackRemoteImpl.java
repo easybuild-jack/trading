@@ -5,9 +5,7 @@ import com.mcst.easyfk.core.dto.response.BaseResult;
 import com.mcst.trading.remote.ITradeCallbackRemote;
 import com.mcst.trading.server.service.ITradeCallbackService;
 import jakarta.annotation.Resource;
-import org.apache.dubbo.config.annotation.DubboService;
 
-@DubboService
 public class TradeCallbackRemoteImpl implements ITradeCallbackRemote {
 
     @Resource
