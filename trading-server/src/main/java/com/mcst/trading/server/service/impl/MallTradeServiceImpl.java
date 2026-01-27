@@ -22,11 +22,9 @@ import com.mcst.goods.api.dto.GoodsSkuDto;
 import com.mcst.goods.api.vo.GoodsStockVo;
 import com.mcst.goods.api.vo.OrderGoodsStockOptVo;
 import com.mcst.order.api.IOrderInfoApi;
-import com.mcst.order.api.dto.OrderGoodsDto;
 import com.mcst.order.api.request.CancelOrderReq;
 import com.mcst.order.api.request.CreateOrderReq;
 import com.mcst.order.api.request.OrderGoodsItem;
-import com.mcst.order.api.response.CancelOrderResp;
 import com.mcst.order.api.response.CreateOrderResp;
 import com.mcst.trading.api.request.TradeCannelReq;
 import com.mcst.trading.api.request.TradePreviewReq;
@@ -65,8 +63,8 @@ import static com.mcst.common.constance.pay.PayConstance.PAYMENT_ORDER_INFO_PREF
 public class MallTradeServiceImpl implements IMallTradeService {
 
     private static final String TRADE_CACHE_NAMESPACE = "Trading";
-    private static final String TRADE_TOKEN_PREFIX = "Token:";
-    private static final String TRADE_ORDER_INFO_PREFIX = "OrderInfo:";
+    private static final String TRADE_MALL_TOKEN_PREFIX = "MallToken:";
+    private static final String TRADE_MALL_ORDER_PREFIX = "MallOrder:";
 
     @Resource
     private IGoodsInfoApi goodsInfoApi;
@@ -103,11 +101,11 @@ public class MallTradeServiceImpl implements IMallTradeService {
         if (EmptyUtil.isEmpty(tradeToken)) {
             throw BEBuilder.exception("交易Token不能为空！");
         }
-        String key = TRADE_TOKEN_PREFIX + tradeToken;
-        if (this.cacheService.existKey(key, TRADE_CACHE_NAMESPACE)) {
+        String tokenKey = TRADE_MALL_TOKEN_PREFIX + tradeToken;
+        if (this.cacheService.existKey(tokenKey, TRADE_CACHE_NAMESPACE)) {
             throw BEBuilder.exception("请勿请重复提交！");
         }
-        this.cacheService.cacheObject(key, "1", TRADE_CACHE_NAMESPACE);
+        this.cacheService.cacheObject(tokenKey, "1", Duration.ofMinutes(5), TRADE_CACHE_NAMESPACE);
         TradePreActionResultVo tradePreActionResultVo = tradePreAction(req.getUserId(), req.getAddressId(),
                 req.getGoodsList(), req.getUserCouponIdList(), true);
         TradingOrderAmountVo orderAmount = tradePreActionResultVo.getOrderAmount();
@@ -158,13 +156,15 @@ public class MallTradeServiceImpl implements IMallTradeService {
                 // 如果是积分支付，直接返回结果，支付状态是已支付
                 return this.buildSubmitResp(orderNo, true);
             }
-            // 缓存订单信息 
+            // 缓存待支付的订单信息
             TradingOrderInfoVo tradingOrderInfoVo = TradingOrderInfoVo.builder().tradingGoodsVoList(tradingGoodsVoList)
                     .orderAmount(orderAmount).tradeType(TradeTypeEnum.MALL.getCode()).userCouponIdList(req.getUserCouponIdList()).build();
-            this.cacheService.cacheObject(TRADE_ORDER_INFO_PREFIX + orderNo, tradingOrderInfoVo, Duration.ofMinutes(35),
+            this.cacheService.cacheObject(TRADE_MALL_ORDER_PREFIX + orderNo, tradingOrderInfoVo, Duration.ofMinutes(35),
                     TRADE_CACHE_NAMESPACE);
             // 缓存预支付信息
             this.cachePrePayment(orderNo, tradingGoodsVoList, orderAmount, req);
+            // 清除交易Token缓存
+            this.cacheService.removeKey(tokenKey, TRADE_CACHE_NAMESPACE);
             // 发送延时取消订单的MQ消息
             // this.sendDelayCloseOrderNq(orderNo);
             return this.buildSubmitResp(orderNo, false);
@@ -179,38 +179,35 @@ public class MallTradeServiceImpl implements IMallTradeService {
 
     @Override
     public BaseResult<?> cannelOrderByWaitPay(TradeCannelReq req) {
+        TradingOrderInfoVo tradingOrderInfoVo = this.cacheService.queryByKey(TRADE_MALL_ORDER_PREFIX + req.getOrderNo(), TRADE_CACHE_NAMESPACE);
+        if (EmptyUtil.isEmpty(tradingOrderInfoVo)) {
+            return BRBuilder.failResult("不存在待支付的订单！");
+        }
         CancelOrderReq cancelOrderReq = CancelOrderReq.builder().orderNo(req.getOrderNo()).userId(req.getUserId())
                 .cancelRemark(req.getCancelReason()).build();
-        BaseResult<CancelOrderResp> cancelResult = this.orderInfoApi.cancelOrder(cancelOrderReq);
+        BaseResult<?> cancelResult = this.orderInfoApi.cancelOrder(cancelOrderReq);
         if (!cancelResult.getSuccess()) {
             return cancelResult;
         }
-        CancelOrderResp cancelOrderResp = cancelResult.getData();
-        List<OrderGoodsDto> orderGoodsList = cancelOrderResp.getOrderGoodsList();
-        List<TradingGoodsVo> tradingGoodsVoList = new ArrayList<>();
-        if (EmptyUtil.isNotEmpty(orderGoodsList)) {
-            orderGoodsList.forEach(orderGoods -> {
-                GoodsInfoDto goodsInfoDto = new GoodsInfoDto();
-                goodsInfoDto.setGoodsId(orderGoods.getGoodsId());
-                GoodsSkuDto goodsSkuDto = new GoodsSkuDto();
-                goodsSkuDto.setGoodsSkuId(orderGoods.getGoodsSkuId());
-                tradingGoodsVoList.add(TradingGoodsVo.builder().goodsInfo(goodsInfoDto).goodsSku(goodsSkuDto)
-                        .count(orderGoods.getGoodsCount()).build());
-            });
-        }
         // 释放商品库存
-        this.releaseGoodsStock(cancelOrderResp.getOrderNo(), tradingGoodsVoList);
+        this.releaseGoodsStock(req.getOrderNo(), tradingOrderInfoVo.getTradingGoodsVoList());
+        //释放优惠券
+        this.releaseCoupon(tradingOrderInfoVo.getUserId(), req.getOrderNo(), tradingOrderInfoVo.getUserCouponIdList());
+        //清除待支付订单缓存
+        this.cacheService.removeKey(TRADE_MALL_ORDER_PREFIX + req.getOrderNo(), TRADE_CACHE_NAMESPACE);
         return BRBuilder.successResult();
     }
 
 
     @Override
     public BaseResult<?> paySuccessAction(PaySuccessCallbackVo paySuccessCallback) {
-        TradingOrderInfoVo tradingOrderInfoVo = this.cacheService.queryByKey(TRADE_ORDER_INFO_PREFIX + paySuccessCallback.getOrderNo(), TRADE_CACHE_NAMESPACE);
+        TradingOrderInfoVo tradingOrderInfoVo = this.cacheService.queryByKey(TRADE_MALL_ORDER_PREFIX + paySuccessCallback.getOrderNo(), TRADE_CACHE_NAMESPACE);
         // 实扣库存
         this.deductGoodsStock(paySuccessCallback.getOrderNo(), tradingOrderInfoVo.getTradingGoodsVoList());
         // 实扣优惠券
         this.confirmCoupon(tradingOrderInfoVo.getUserId(), paySuccessCallback.getOrderNo(), tradingOrderInfoVo.getUserCouponIdList());
+        //清除待支付订单缓存
+        this.cacheService.removeKey(TRADE_MALL_ORDER_PREFIX + paySuccessCallback.getOrderNo(), TRADE_CACHE_NAMESPACE);
         return BRBuilder.successResult();
     }
 
@@ -267,7 +264,7 @@ public class MallTradeServiceImpl implements IMallTradeService {
         }
         String goodsDesc = goodsName.trim() + " 等 共计：" + tradingGoodsVoList.size() + "种商品";
         prePaymentReq.setOrderDesc(goodsDesc);
-        this.cacheService.cacheObject(PAYMENT_ORDER_INFO_PREFIX + orderNo, prePaymentReq, Duration.ofSeconds(60), PAYMENT_CACHE_NAMESPACE);
+        this.cacheService.cacheObject(PAYMENT_ORDER_INFO_PREFIX + orderNo, prePaymentReq, Duration.ofMinutes(5), PAYMENT_CACHE_NAMESPACE);
     }
 
 
