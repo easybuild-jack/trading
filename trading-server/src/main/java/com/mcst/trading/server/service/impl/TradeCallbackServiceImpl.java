@@ -2,6 +2,7 @@ package com.mcst.trading.server.service.impl;
 
 import com.mcst.common.enums.trade.TradeTypeEnum;
 import com.mcst.common.vo.payment.PaySuccessCallbackVo;
+import com.mcst.easyfk.core.builders.BRBuilder;
 import com.mcst.easyfk.core.dto.response.BaseResult;
 import com.mcst.trading.server.service.IMallTradeService;
 import com.mcst.trading.server.service.ITradeCallbackService;
