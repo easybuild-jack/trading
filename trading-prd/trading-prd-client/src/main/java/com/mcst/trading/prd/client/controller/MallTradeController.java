@@ -5,7 +5,7 @@ import com.mcst.easyfk.core.builders.BRBuilder;
 import com.mcst.easyfk.core.context.UserDataContext;
 import com.mcst.easyfk.core.dto.login.UserData;
 import com.mcst.easyfk.core.dto.response.BaseResult;
-import com.mcst.trading.api.ITradeApi;
+import com.mcst.trading.api.IMallTradeApi;
 import com.mcst.trading.api.request.TradeCannelReq;
 import com.mcst.trading.api.request.TradePreviewReq;
 import com.mcst.trading.api.request.TradeSubmitReq;
@@ -21,18 +21,18 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * ToC端交易接口
+ * 商城交易接口
  * <p>
  * 提供给客户端（小程序、APP、PC）的交易相关接口
  * </p>
  */
-@Tag(name = "交易接口")
+@Tag(name = "商城交易接口")
 @RestController
-@RequestMapping("/api/trade")
-public class TradeController {
+@RequestMapping("/api/trade/mall")
+public class MallTradeController {
 
     @Resource
-    private ITradeApi tradeApi;
+    private IMallTradeApi tradeApi;
 
     /**
      * 预下单（预结算）

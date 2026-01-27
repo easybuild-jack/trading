@@ -34,7 +34,7 @@ import com.mcst.trading.api.request.TradeSubmitReq;
 import com.mcst.trading.api.response.TradePreviewResp;
 import com.mcst.trading.api.response.TradeSubmitResp;
 import com.mcst.trading.api.vo.TradeGoods;
-import com.mcst.trading.server.service.ITradeService;
+import com.mcst.trading.server.service.IMallTradeService;
 import com.mcst.trading.server.vo.TradePreActionResultVo;
 import com.mcst.trading.server.vo.TradingGoodsVo;
 import com.mcst.trading.server.vo.TradingOrderAmountVo;
@@ -62,7 +62,7 @@ import static com.mcst.common.constance.pay.PayConstance.PAYMENT_ORDER_INFO_PREF
  * 交易聚合服务 - 实现类
  */
 @Slf4j
-public class TradeServiceImpl implements ITradeService {
+public class MallTradeServiceImpl implements IMallTradeService {
 
     private static final String TRADE_CACHE_NAMESPACE = "Trading";
     private static final String TRADE_TOKEN_PREFIX = "Token:";
@@ -205,7 +205,7 @@ public class TradeServiceImpl implements ITradeService {
 
 
     @Override
-    public BaseResult<?> paySuccessCallback(PaySuccessCallbackVo paySuccessCallback) {
+    public BaseResult<?> paySuccessAction(PaySuccessCallbackVo paySuccessCallback) {
         return null;
     }
 
