@@ -36,9 +36,9 @@ public interface IMallTradeApi {
 
 
     /**
-     * 支付成功回调
+     * 支付成功回调,处理商城订单的回调
      * @param paySuccessCallback 支付成功回调参数对象
      */
-    BaseResult<?> paySuccessCallback(PaySuccessCallbackVo paySuccessCallback);
+    BaseResult<?> paySuccessAction(PaySuccessCallbackVo paySuccessCallback);
 
 }

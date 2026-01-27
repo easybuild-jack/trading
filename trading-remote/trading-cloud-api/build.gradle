@@ -1,5 +1,6 @@
 dependencies {
     compileOnly ('org.springframework:spring-web')
+    compileOnly ('com.mcst:common-pojo')
     compileOnly ('org.springframework.cloud:spring-cloud-starter-openfeign')
     api ('com.mcst:remote-cloud')
 }

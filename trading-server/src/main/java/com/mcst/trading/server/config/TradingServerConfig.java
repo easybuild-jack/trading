@@ -1,0 +1,50 @@
+package com.mcst.trading.server.config;
+
+import com.mcst.trading.api.IMallTradeApi;
+import com.mcst.trading.api.ITradeCallbackApi;
+import com.mcst.trading.server.impl.MallTradeApiServerImpl;
+import com.mcst.trading.server.impl.TradeCallbackApiServerImpl;
+import com.mcst.trading.server.service.IMallTradeService;
+import com.mcst.trading.server.service.ITradeCallbackService;
+import com.mcst.trading.server.service.impl.MallTradeServiceImpl;
+import com.mcst.trading.server.service.impl.TradeCallbackServiceImpl;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+/**
+ *
+ * @author liu yijun
+ */
+@Configuration
+@EnableConfigurationProperties
+public class TradingServerConfig {
+
+    @Bean
+    @ConditionalOnMissingBean
+    public ITradeCallbackApi tradeCallbackApi() {
+        return new TradeCallbackApiServerImpl();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public IMallTradeApi mallTradeApi() {
+        return new MallTradeApiServerImpl();
+    }
+
+
+    @Bean
+    @ConditionalOnMissingBean
+    public ITradeCallbackService tradeCallbackService() {
+        return new TradeCallbackServiceImpl();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public IMallTradeService mallTradeService() {
+        return new MallTradeServiceImpl();
+    }
+
+
+}
