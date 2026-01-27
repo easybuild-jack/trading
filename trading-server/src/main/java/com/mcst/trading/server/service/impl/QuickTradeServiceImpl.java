@@ -20,19 +20,16 @@ import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 
 import java.math.BigDecimal;
-import java.time.Duration;
 
 import static com.mcst.common.constance.pay.PayConstance.PAYMENT_CACHE_NAMESPACE;
 import static com.mcst.common.constance.pay.PayConstance.PAYMENT_ORDER_INFO_PREFIX;
+import static com.mcst.trading.server.constance.TradingCacheConstance.*;
 
 /**
  * 快捷交易服务实现类
  */
 @Slf4j
 public class QuickTradeServiceImpl implements IQuickTradeService {
-
-    private static final String TRADE_CACHE_NAMESPACE = "Trading";
-    private static final String QUICK_ORDER_PREFIX = "QuickOrder:";
 
     @Resource
     private ICacheService cacheService;
@@ -67,7 +64,7 @@ public class QuickTradeServiceImpl implements IQuickTradeService {
                 .productCount(req.getProductCount())
                 .build();
         this.cacheService.cacheObject(QUICK_ORDER_PREFIX + orderNo, orderInfo,
-                Duration.ofMinutes(35), TRADE_CACHE_NAMESPACE);
+                ORDER_INFO_CACHE_TIMEOUT, TRADE_CACHE_NAMESPACE);
 
         // 6. 缓存预支付信息（供支付服务读取）
         PrePaymentVo prePayment = PrePaymentVo.builder()
@@ -79,7 +76,7 @@ public class QuickTradeServiceImpl implements IQuickTradeService {
                 .tradeType(tradeType)
                 .build();
         this.cacheService.cacheObject(PAYMENT_ORDER_INFO_PREFIX + orderNo, prePayment,
-                Duration.ofMinutes(5), PAYMENT_CACHE_NAMESPACE);
+                PRE_PAYMENT_CACHE_TIMEOUT, PAYMENT_CACHE_NAMESPACE);
 
         log.info("快捷交易订单创建成功: orderNo={}, userId={}, tradeType={}, payAmount={}",
                 orderNo, req.getUserId(), tradeType, payAmount);

@@ -46,7 +46,6 @@ import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 
 import java.math.BigDecimal;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -55,16 +54,13 @@ import java.util.stream.Collectors;
 
 import static com.mcst.common.constance.pay.PayConstance.PAYMENT_CACHE_NAMESPACE;
 import static com.mcst.common.constance.pay.PayConstance.PAYMENT_ORDER_INFO_PREFIX;
+import static com.mcst.trading.server.constance.TradingCacheConstance.*;
 
 /**
  * 交易聚合服务 - 实现类
  */
 @Slf4j
 public class MallTradeServiceImpl implements IMallTradeService {
-
-    private static final String TRADE_CACHE_NAMESPACE = "Trading";
-    private static final String TRADE_MALL_TOKEN_PREFIX = "MallToken:";
-    private static final String TRADE_MALL_ORDER_PREFIX = "MallOrder:";
 
     @Resource
     private IGoodsInfoApi goodsInfoApi;
@@ -105,7 +101,7 @@ public class MallTradeServiceImpl implements IMallTradeService {
         if (this.cacheService.existKey(tokenKey, TRADE_CACHE_NAMESPACE)) {
             throw BEBuilder.exception("请勿请重复提交！");
         }
-        this.cacheService.cacheObject(tokenKey, "1", Duration.ofMinutes(5), TRADE_CACHE_NAMESPACE);
+        this.cacheService.cacheObject(tokenKey, "1", TOKEN_CACHE_TIMEOUT, TRADE_CACHE_NAMESPACE);
         TradePreActionResultVo tradePreActionResultVo = tradePreAction(req.getUserId(), req.getAddressId(),
                 req.getGoodsList(), req.getUserCouponIdList(), true);
         TradingOrderAmountVo orderAmount = tradePreActionResultVo.getOrderAmount();
@@ -159,7 +155,7 @@ public class MallTradeServiceImpl implements IMallTradeService {
             // 缓存待支付的订单信息
             TradingOrderInfoVo tradingOrderInfoVo = TradingOrderInfoVo.builder().tradingGoodsVoList(tradingGoodsVoList)
                     .orderAmount(orderAmount).tradeType(TradeTypeEnum.MALL.getCode()).userCouponIdList(req.getUserCouponIdList()).build();
-            this.cacheService.cacheObject(TRADE_MALL_ORDER_PREFIX + orderNo, tradingOrderInfoVo, Duration.ofMinutes(35),
+            this.cacheService.cacheObject(TRADE_MALL_ORDER_PREFIX + orderNo, tradingOrderInfoVo, ORDER_INFO_CACHE_TIMEOUT,
                     TRADE_CACHE_NAMESPACE);
             // 缓存预支付信息
             this.cachePrePayment(orderNo, tradingGoodsVoList, orderAmount, req);
@@ -264,7 +260,7 @@ public class MallTradeServiceImpl implements IMallTradeService {
         }
         String goodsDesc = goodsName.trim() + " 等 共计：" + tradingGoodsVoList.size() + "种商品";
         prePaymentReq.setOrderDesc(goodsDesc);
-        this.cacheService.cacheObject(PAYMENT_ORDER_INFO_PREFIX + orderNo, prePaymentReq, Duration.ofMinutes(5), PAYMENT_CACHE_NAMESPACE);
+        this.cacheService.cacheObject(PAYMENT_ORDER_INFO_PREFIX + orderNo, prePaymentReq, PRE_PAYMENT_CACHE_TIMEOUT, PAYMENT_CACHE_NAMESPACE);
     }
 
 
