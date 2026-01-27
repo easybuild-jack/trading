@@ -20,6 +20,6 @@ public class TradeCallbackServiceImpl implements ITradeCallbackService {
         if (TradeTypeEnum.MALL.getCode().equals(tradeType)) {
             return mallTradeService.paySuccessAction(paySuccessCallback);
         }
-        return null;
+        return BRBuilder.successResult();
     }
 }
