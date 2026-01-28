@@ -13,7 +13,6 @@ import com.mcst.easyfk.core.utils.common.OrderNoUtil;
 import com.mcst.trading.api.request.QuickTradeReq;
 import com.mcst.trading.api.response.QuickTradeResp;
 import com.mcst.trading.server.service.IQuickTradeService;
-import com.mcst.trading.server.vo.QuickTradeOrderInfoVo;
 import com.mcst.user.api.IUserValueApi;
 import com.mcst.user.api.request.UserValueChangeReq;
 import jakarta.annotation.Resource;
@@ -53,17 +52,7 @@ public class QuickTradeServiceImpl implements IQuickTradeService {
         String orderDesc = buildOrderDesc(req);
 
         // 5. 缓存交易信息（用于回调时处理）
-        QuickTradeOrderInfoVo orderInfo = QuickTradeOrderInfoVo.builder()
-                .userId(req.getUserId())
-                .tradeType(tradeType)
-                .rechargeAmount(req.getRechargeAmount())
-                .vipCode(req.getVipCode())
-                .vipMonth(req.getVipMonth())
-                .creditAmount(req.getCreditAmount())
-                .productId(req.getProductId())
-                .productCount(req.getProductCount())
-                .build();
-        this.cacheService.cacheObject(QUICK_ORDER_PREFIX + orderNo, orderInfo,
+        this.cacheService.cacheObject(QUICK_ORDER_PREFIX + orderNo, req,
                 ORDER_INFO_CACHE_TIMEOUT, TRADE_CACHE_NAMESPACE);
 
         // 6. 缓存预支付信息（供支付服务读取）
@@ -88,13 +77,11 @@ public class QuickTradeServiceImpl implements IQuickTradeService {
                 .build();
     }
 
-    
-
     @Override
     public BaseResult<?> paySuccessAction(PaySuccessCallbackVo paySuccessCallback) {
         String orderNo = paySuccessCallback.getOrderNo();
         // 1. 获取缓存的交易信息
-        QuickTradeOrderInfoVo orderInfo = this.cacheService.queryByKey(
+        QuickTradeReq orderInfo = this.cacheService.queryByKey(
                 QUICK_ORDER_PREFIX + orderNo, TRADE_CACHE_NAMESPACE);
         if (EmptyUtil.isEmpty(orderInfo)) {
             log.warn("快捷交易回调-订单信息不存在: orderNo={}", orderNo);
@@ -136,15 +123,12 @@ public class QuickTradeServiceImpl implements IQuickTradeService {
      */
     private BigDecimal getPayAmount(QuickTradeReq req) {
         String tradeType = req.getTradeType();
-        if (TradeTypeEnum.BALANCE.getCode().equals(tradeType)) {
+        if (TradeTypeEnum.BALANCE.getCode().equals(tradeType) || TradeTypeEnum.CREDIT.getCode().equals(tradeType)) {
             // 余额充值：使用充值金额
             if (EmptyUtil.isEmpty(req.getRechargeAmount()) || req.getRechargeAmount() <= 0) {
                 throw BEBuilder.exception("充值金额必须大于0");
             }
             return BigDecimal.valueOf(req.getRechargeAmount());
-        } else if (TradeTypeEnum.CREDIT.getCode().equals(tradeType)) {
-            // 购买积分：预留，需要根据积分套餐计算价格
-            throw BEBuilder.exception("购买积分功能暂未开放");
         } else if (TradeTypeEnum.MEMBER.getCode().equals(tradeType)) {
             // 购买会员：预留，需要根据会员套餐计算价格
             throw BEBuilder.exception("购买会员功能暂未开放");
@@ -176,11 +160,11 @@ public class QuickTradeServiceImpl implements IQuickTradeService {
     private String buildOrderDesc(QuickTradeReq req) {
         String tradeType = req.getTradeType();
         if (TradeTypeEnum.CREDIT.getCode().equals(tradeType)) {
-            return "购买积分";
+            return "积分充值";
         } else if (TradeTypeEnum.BALANCE.getCode().equals(tradeType)) {
-            return "充值余额";
+            return "余额充值";
         } else if (TradeTypeEnum.MEMBER.getCode().equals(tradeType)) {
-            return "购买会员";
+            return "升级会员服务";
         } else if (TradeTypeEnum.PRODUCT.getCode().equals(tradeType)) {
             return "购买" + req.getProductCount() + "个" + req.getProductId();
         }
@@ -190,18 +174,34 @@ public class QuickTradeServiceImpl implements IQuickTradeService {
     /**
      * 增加用户积分
      */
-    private void addUserCredit(String orderNo, QuickTradeOrderInfoVo orderInfo) {
-        // 购买积分功能暂未开放
+    private void addUserCredit(String orderNo, QuickTradeReq orderInfo) {
+        // 购买积分,金额*比例=积分
+        BigDecimal creditAmount = BigDecimal.valueOf(orderInfo.getRechargeAmount() * AMOUNT_TO_CREDIT_RATIO);
+        UserValueChangeReq req = UserValueChangeReq.builder()
+                .userId(orderInfo.getUserId())
+                .type(2) // 2:积分
+                .amount(creditAmount)
+                .bizType("recharge")
+                .bizId(orderNo)
+                .changeCase("充值积分")
+                .build();
+        BaseResult<?> result = this.userValueApi.addValue(req);
+        if (!result.getSuccess()) {
+            log.error("充值积分失败: orderNo={}, userId={}, amount={}, msg={}",
+                    orderNo, orderInfo.getUserId(), creditAmount, result.getMsg());
+            throw BEBuilder.exception(EmptyUtil.isNotEmpty(result.getMsg()) ? result.getMsg() : " 充值积分失败");
+        }
+        log.info("充值积分成功: orderNo={}, userId={}, amount={}",
+                orderNo, orderInfo.getUserId(), creditAmount);
     }
 
     /**
      * 增加用户余额
      * 1:1 直接到账，充值多少到账多少
      */
-    private void addUserBalance(String orderNo, QuickTradeOrderInfoVo orderInfo) {
+    private void addUserBalance(String orderNo, QuickTradeReq orderInfo) {
         // 余额充值 1:1，充值金额即为到账金额
         BigDecimal balanceAmount = BigDecimal.valueOf(orderInfo.getRechargeAmount());
-
         UserValueChangeReq req = UserValueChangeReq.builder()
                 .userId(orderInfo.getUserId())
                 .type(1) // 1:余额
@@ -223,14 +223,14 @@ public class QuickTradeServiceImpl implements IQuickTradeService {
     /**
      * 开通/续费会员
      */
-    private void activateMembership(String orderNo, QuickTradeOrderInfoVo orderInfo) {
+    private void activateMembership(String orderNo, QuickTradeReq orderInfo) {
         // 会员服务接口暂未提供
     }
 
     /**
      * 购买产品
      */
-    private void buyProduct(String orderNo, QuickTradeOrderInfoVo orderInfo) {
+    private void buyProduct(String orderNo, QuickTradeReq orderInfo) {
         // 购买产品功能暂未开放
     }
 

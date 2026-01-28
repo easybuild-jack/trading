@@ -54,4 +54,9 @@ public final class TradingCacheConstance {
      */
     public static final Duration PRE_PAYMENT_CACHE_TIMEOUT = Duration.ofMinutes(5);
 
+    /**
+     * 金额与积分的比例，默认1:1
+     */
+    public static final Integer AMOUNT_TO_CREDIT_RATIO = 1;
+
 }
