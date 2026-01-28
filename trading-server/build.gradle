@@ -6,5 +6,6 @@ dependencies {
     api("com.mcst:easyfk-core")
     api("com.mcst:cache-redis")
     api("com.mcst:common-pojo")
+    api("com.mcst:vip-api")
 }
 

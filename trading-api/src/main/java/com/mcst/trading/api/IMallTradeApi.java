@@ -26,6 +26,8 @@ public interface IMallTradeApi {
      */
     TradeSubmitResp submitOrder(TradeSubmitReq req);
 
+
+
     /**
      * 取消待支付的订单
      *

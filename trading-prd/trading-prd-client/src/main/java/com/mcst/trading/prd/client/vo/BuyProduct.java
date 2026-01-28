@@ -1,5 +1,7 @@
 package com.mcst.trading.prd.client.vo;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotBlank;
 import lombok.Data;
 
 @Data
@@ -9,7 +11,7 @@ public class BuyProduct {
      * 产品ID
      */
     @Schema(description = "产品ID")
-    @NotBlack(message = "产品ID不能为空")
+    @NotBlank(message = "产品ID不能为空")
     private String productId;
 
     /**

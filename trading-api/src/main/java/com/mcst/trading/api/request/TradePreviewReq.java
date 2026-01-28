@@ -27,10 +27,15 @@ public class TradePreviewReq implements Serializable {
     private String userId;
 
     /**
-     * 商品列表
+     * 单个下单
      */
-    @Schema(description = "商品列表", requiredMode = Schema.RequiredMode.REQUIRED)
-    @NotEmpty(message = "商品列表不能为空")
+    @Schema(description = "单个下单", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+    private TradeGoods goods;
+
+    /**
+     * 批量下单
+     */
+    @Schema(description = "批量下单", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private List<TradeGoods> goodsList;
 
     /**
@@ -56,7 +61,5 @@ public class TradePreviewReq implements Serializable {
      */
     @Schema(description = "用户优惠券ID列表", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private List<String> userCouponIdList;
-
-    
 
 }
