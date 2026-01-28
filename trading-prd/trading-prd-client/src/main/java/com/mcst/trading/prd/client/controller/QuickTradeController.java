@@ -106,7 +106,7 @@ public class QuickTradeController {
      * @return 快捷交易响应数据      
      */
     @LoginResource
-    @Operation(summary = "购买产品", description = "购买产品")
+    @Operation(summary = "快捷购买指定产品接口", description = "快捷购买指定产品接口")
     @PostMapping("/buy/product")
     public ResponseResult<QuickTradeResp> buyProduct(@RequestBody @Valid BuyProduct buyProduct) {
         QuickTradeReq req = QuickTradeReq.builder()
