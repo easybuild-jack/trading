@@ -1,15 +1,11 @@
 package com.mcst.trading.api.request;
 
-import jakarta.validation.constraints.DecimalMin;
-import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.io.Serializable;
-import java.math.BigDecimal;
 
 /**
  * 快捷交易请求
@@ -60,5 +56,6 @@ public class QuickTradeReq implements Serializable {
      * 产品类型
      */
     private String productType;
+
 
 }
