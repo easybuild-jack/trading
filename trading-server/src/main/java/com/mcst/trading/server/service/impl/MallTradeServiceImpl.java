@@ -33,10 +33,7 @@ import com.mcst.trading.api.response.TradePreviewResp;
 import com.mcst.trading.api.response.TradeSubmitResp;
 import com.mcst.trading.api.vo.TradeGoods;
 import com.mcst.trading.server.service.IMallTradeService;
-import com.mcst.trading.server.vo.TradePreActionResultVo;
-import com.mcst.trading.server.vo.TradingGoodsVo;
-import com.mcst.trading.server.vo.TradingOrderAmountVo;
-import com.mcst.trading.server.vo.TradingOrderInfoVo;
+import com.mcst.trading.server.vo.*;
 import com.mcst.user.api.IUserAddressApi;
 import com.mcst.user.api.IUserValueApi;
 import com.mcst.user.api.dto.UserAddressDto;
@@ -279,10 +276,14 @@ public class MallTradeServiceImpl implements IMallTradeService {
     private TradingOrderAmountVo calculateOrderAmount(List<TradingGoodsVo> tradingGoodsVoList, UserAddressDto userAddress, List<String> couponIdList) {
         BigDecimal goodsAmount = this.calculateGoodsAmount(tradingGoodsVoList);
         BigDecimal postageAmount = this.calculatePostageAmount(userAddress);
-        BigDecimal discountAmount = this.calculateCouponAmount(couponIdList);
+        CalculateCouponAmountResultVo calculateCouponAmountResultVo = this.calculateCouponAmount(couponIdList);
         BigDecimal totalAmount = goodsAmount.add(postageAmount);
-        BigDecimal actualPayAmount = totalAmount.subtract(discountAmount);
-        return TradingOrderAmountVo.builder().goodsAmount(goodsAmount).postageAmount(postageAmount).discountAmount(discountAmount).totalAmount(totalAmount).actualPayAmount(actualPayAmount).build();
+        BigDecimal actualPayAmount = totalAmount.subtract(calculateCouponAmountResultVo.getDiscountAmount());
+        return TradingOrderAmountVo.builder().goodsAmount(goodsAmount)
+                .postageAmount(postageAmount).discountAmount(calculateCouponAmountResultVo.getDiscountAmount())
+                .totalAmount(totalAmount).actualPayAmount(actualPayAmount)
+                .userCouponId(calculateCouponAmountResultVo.getUserCouponId())
+                .discountName(calculateCouponAmountResultVo.getCouponName()).build();
     }
 
     /**
@@ -384,12 +385,14 @@ public class MallTradeServiceImpl implements IMallTradeService {
      * @param couponIdList 优惠券ID列表
      * @return 优惠金额
      */
-    private BigDecimal calculateCouponAmount(List<String> couponIdList) {
+    private CalculateCouponAmountResultVo calculateCouponAmount(List<String> couponIdList) {
+        CalculateCouponAmountResultVo calculateCouponAmountResultVo = new CalculateCouponAmountResultVo()
+                .setDiscountAmount(BigDecimal.ZERO);
         if (EmptyUtil.isEmpty(couponIdList)) {
-            return BigDecimal.ZERO;
+            return calculateCouponAmountResultVo;
         }
         // 待完善
-        return BigDecimal.ZERO;
+        return calculateCouponAmountResultVo;
     }
 
     /**
@@ -574,7 +577,17 @@ public class MallTradeServiceImpl implements IMallTradeService {
         CreateOrderReq createOrderReq = CreateOrderReq.builder().orderNo(orderNo).userId(req.getUserId()).dispatchType(dispatchType).payType(payType).payStatus(payStatus).orderSource(OrderSourceEnum.ONLINE_STORE.getCode()) // 线上商城
                 .orderType(OrderTypeEnum.ONLINE.getCode()) // 线上
                 .clientType(Optional.ofNullable(req.getClientType()).orElse(ClientTypeEnum.MINI_PROGRAM.getCode())) // 小程序
-                .merchantId(firstGoods.getMerchantId()).merchantName(firstGoods.getMerchantName()).agentId(firstGoods.getAgentId()).agentName(firstGoods.getAgentName()).userCouponIds(req.getUserCouponIdList()).goodsAmount(orderAmount.getGoodsAmount()).discountAmount(orderAmount.getDiscountAmount()).postageAmount(orderAmount.getPostageAmount()).totalAmount(orderAmount.getTotalAmount()).actualPayAmount(orderAmount.getActualPayAmount()).discountAfterAmount(orderAmount.getDiscountAfterAmount()).goodsCount(goodsCount).goodsList(goodsItemList).build();
+                .merchantId(firstGoods.getMerchantId())
+                .merchantName(firstGoods.getMerchantName()).agentId(firstGoods.getAgentId())
+                .agentName(firstGoods.getAgentName()).userCouponId(orderAmount.getUserCouponId())
+                .discountName(orderAmount.getDiscountName())
+                .goodsAmount(orderAmount.getGoodsAmount())
+                .discountAmount(orderAmount.getDiscountAmount())
+                .postageAmount(orderAmount.getPostageAmount())
+                .totalAmount(orderAmount.getTotalAmount())
+                .actualPayAmount(orderAmount.getActualPayAmount())
+                .discountAfterAmount(orderAmount.getDiscountAfterAmount())
+                .goodsCount(goodsCount).goodsList(goodsItemList).build();
 
         BaseResult<CreateOrderResp> result = this.orderInfoApi.createOrder(createOrderReq);
         if (!result.getSuccess()) {

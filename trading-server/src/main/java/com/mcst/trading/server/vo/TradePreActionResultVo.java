@@ -1,7 +1,6 @@
 package com.mcst.trading.server.vo;
 
 import com.mcst.user.api.dto.UserAddressDto;
-import com.mcst.user.api.response.UserInfoResp;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -33,4 +32,6 @@ public class TradePreActionResultVo {
      * 商品信息列表
      */
     private List<TradingGoodsVo> tradingGoodsVoList;
+
+
 }

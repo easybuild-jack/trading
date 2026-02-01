@@ -1,12 +1,12 @@
 package com.mcst.trading.server.vo;
 
-import java.io.Serializable;
-import java.math.BigDecimal;
-
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+
+import java.io.Serializable;
+import java.math.BigDecimal;
 
 @Data
 @Builder
@@ -43,4 +43,14 @@ public class TradingOrderAmountVo implements Serializable {
      * 实际支付金额（优惠后金额+邮费金额），需要支付的金额
      */
     private BigDecimal actualPayAmount;
+
+    /**
+     * 用户优惠券ID
+     */
+    private String userCouponId;
+
+    /**
+     * 优惠名称
+     */
+    private String discountName;
 }
