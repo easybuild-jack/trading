@@ -7,5 +7,7 @@ dependencies {
     api("com.mcst:cache-redis")
     api("com.mcst:common-pojo")
     api("com.mcst:vip-api")
+    api("com.mcst:easyfk-thread")
+    api("com.mcst:mq-rocket")
 }
 

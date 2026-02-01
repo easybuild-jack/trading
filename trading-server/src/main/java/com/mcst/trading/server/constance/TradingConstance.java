@@ -5,9 +5,9 @@ import java.time.Duration;
 /**
  * 交易模块缓存常量定义
  */
-public final class TradingCacheConstance {
+public final class TradingConstance {
 
-    private TradingCacheConstance() {
+    private TradingConstance() {
     }
 
     // ==================== 缓存命名空间 ====================
@@ -58,5 +58,27 @@ public final class TradingCacheConstance {
      * 金额与积分的比例，默认1:1
      */
     public static final Integer AMOUNT_TO_CREDIT_RATIO = 1;
+
+    // ==================== MQ消息常量 ====================
+
+    /**
+     * 交易消息主题
+     */
+    public static final String TRADE_TOPIC = "TRADE_TOPIC";
+
+    /**
+     * 订单超时关闭消息Tag
+     */
+    public static final String TRADE_TAG_ORDER_TIMEOUT = "order_timeout_close";
+
+    /**
+     * 订单超时关闭消费者组
+     */
+    public static final String TRADE_ORDER_TIMEOUT_CONSUMER_GROUP = "trade-order-timeout-consumer-group";
+
+    /**
+     * 订单超时延迟时间（30分钟，单位：毫秒）
+     */
+    public static final Long ORDER_TIMEOUT_DELAY_MS = 30 * 60 * 1000L;
 
 }

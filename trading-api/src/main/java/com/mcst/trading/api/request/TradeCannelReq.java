@@ -35,10 +35,4 @@ public class TradeCannelReq implements Serializable {
     @Schema(description = "取消原因", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private String cancelReason;
 
-    /**
-     * 取消原因类型（1用户主动取消 2支付超时 3库存不足 4价格变动 5系统取消 6商家取消 99其他）
-     */
-    @Schema(description = "取消原因类型（1用户主动取消 2支付超时 3库存不足 4价格变动 5系统取消 6商家取消 99其他）")
-    private Integer cancelReasonType;
-
 }

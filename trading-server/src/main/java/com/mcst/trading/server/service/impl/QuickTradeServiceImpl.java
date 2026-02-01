@@ -30,7 +30,7 @@ import java.time.LocalDateTime;
 
 import static com.mcst.common.constance.pay.PayConstance.PAYMENT_CACHE_NAMESPACE;
 import static com.mcst.common.constance.pay.PayConstance.PAYMENT_ORDER_INFO_PREFIX;
-import static com.mcst.trading.server.constance.TradingCacheConstance.*;
+import static com.mcst.trading.server.constance.TradingConstance.*;
 
 /**
  * 快捷交易服务实现类
