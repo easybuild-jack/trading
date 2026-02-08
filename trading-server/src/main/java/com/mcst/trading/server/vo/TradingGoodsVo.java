@@ -1,14 +1,13 @@
 package com.mcst.trading.server.vo;
 
-import java.io.Serializable;
-
 import com.mcst.goods.api.dto.GoodsInfoDto;
 import com.mcst.goods.api.dto.GoodsSkuDto;
-
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+
+import java.io.Serializable;
 
 @Data
 @Builder

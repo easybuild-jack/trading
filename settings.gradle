@@ -1,6 +1,6 @@
 rootProject.name = 'trading'
 
-dependencyResolutionManagement.versionCatalogs{
+dependencyResolutionManagement.versionCatalogs {
     libs {
         library("dependencies", "com.mcst:easyfk-dependencies:3.2.12")
         library("moduleDependencies", "com.mcst:module-dependencies:3.2.12")

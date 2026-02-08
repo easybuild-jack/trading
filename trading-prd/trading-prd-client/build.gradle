@@ -1,5 +1,5 @@
 dependencies {
-    api ('com.mcst:web-prd')
-    api ('com.mcst:common-pojo')
+    api('com.mcst:web-prd')
+    api('com.mcst:common-pojo')
     api project(':trading-api')
 }

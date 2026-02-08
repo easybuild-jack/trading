@@ -1,12 +1,12 @@
 package com.mcst.trading.api;
 
 import com.mcst.common.vo.payment.PaySuccessCallbackVo;
-import com.mcst.trading.api.request.TradePreviewReq;
-import com.mcst.trading.api.response.TradePreviewResp;
-import com.mcst.trading.api.response.TradeSubmitResp;
-import com.mcst.trading.api.request.TradeSubmitReq;
 import com.mcst.easyfk.core.dto.response.BaseResult;
 import com.mcst.trading.api.request.TradeCannelReq;
+import com.mcst.trading.api.request.TradePreviewReq;
+import com.mcst.trading.api.request.TradeSubmitReq;
+import com.mcst.trading.api.response.TradePreviewResp;
+import com.mcst.trading.api.response.TradeSubmitResp;
 
 public interface IMallTradeApi {
 
@@ -27,7 +27,6 @@ public interface IMallTradeApi {
     TradeSubmitResp submitOrder(TradeSubmitReq req);
 
 
-
     /**
      * 取消待支付的订单
      *
@@ -39,6 +38,7 @@ public interface IMallTradeApi {
 
     /**
      * 支付成功回调,处理商城订单的回调
+     *
      * @param paySuccessCallback 支付成功回调参数对象
      */
     BaseResult<?> paySuccessAction(PaySuccessCallbackVo paySuccessCallback);

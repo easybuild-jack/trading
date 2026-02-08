@@ -14,17 +14,17 @@ import com.mcst.trading.server.service.impl.MallTradeServiceImpl;
 import com.mcst.trading.server.service.impl.QuickTradeServiceImpl;
 import com.mcst.trading.server.service.impl.TradeAssistService;
 import com.mcst.trading.server.service.impl.TradeCallbackServiceImpl;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 
 /**
  *
  * @author liu yijun
  */
-@Configuration
+@AutoConfiguration
 @EnableConfigurationProperties
 public class TradingServerConfig {
 

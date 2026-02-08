@@ -1,7 +1,7 @@
 dependencies {
-    api ('com.mcst:web-micro')
-    api ('com.mcst:common-pojo')
+    api('com.mcst:web-micro')
+    api('com.mcst:common-pojo')
     api project(':trading-remote:trading-cloud-api')
     api project(':trading-server')
-    compileOnly ('com.mcst:remote-cloud')
+    compileOnly('com.mcst:remote-cloud')
 }

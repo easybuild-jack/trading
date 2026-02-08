@@ -1,4 +1,4 @@
-subprojects{
+subprojects {
     dependencies {
         api project(':trading-api')
     }

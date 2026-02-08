@@ -7,9 +7,8 @@ import com.mcst.trading.remote.provider.impl.MallTradeRemoteImpl;
 import com.mcst.trading.remote.provider.impl.QuickTradeRemoteImpl;
 import com.mcst.trading.remote.provider.impl.TradeCallbackRemoteImpl;
 import org.apache.dubbo.config.ServiceConfig;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 
 /**
  * Dubbo Provider 配置类
@@ -19,7 +18,7 @@ import org.springframework.context.annotation.Configuration;
  *
  * @author liu yijun
  */
-@Configuration
+@AutoConfiguration
 public class TradingProviderConfig {
 
     @Bean

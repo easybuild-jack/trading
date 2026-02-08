@@ -7,14 +7,14 @@ import com.mcst.trading.api.ITradeCallbackApi;
 import com.mcst.trading.remote.impl.MallTradeApiDubboImpl;
 import com.mcst.trading.remote.impl.QuickTradeApiDubboImpl;
 import com.mcst.trading.remote.impl.TradeCallbackDubboImpl;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 
 /**
  * @author liu yijun
  */
-@Configuration
+@AutoConfiguration
 public class TradingApiConfig {
 
     @Bean

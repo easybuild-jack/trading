@@ -8,16 +8,16 @@ import com.mcst.trading.remote.impl.MallTradeApiScImpl;
 import com.mcst.trading.remote.impl.QuickTradeApiScImpl;
 import com.mcst.trading.remote.impl.TradeCallbackScImpl;
 import com.mcst.trading.remote.properties.TradingApiProperties;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 
 /**
  *
  * @author liu yijun
  */
-@Configuration
+@AutoConfiguration
 @EnableConfigurationProperties(TradingApiProperties.class)
 public class TradingApiConfig {
 

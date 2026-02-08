@@ -1,6 +1,7 @@
 # EasyFK RocketMQ消息队列使用教程
 
 ## 目录
+
 1. [概述](#概述)
 2. [组件架构](#组件架构)
 3. [快速开始](#快速开始)
@@ -15,9 +16,11 @@
 
 ## 概述
 
-EasyFK RocketMQ消息队列组件基于Apache RocketMQ Spring Boot Starter实现，提供了简单易用的消息发送解决方案。该组件与框架内其他MQ组件（RabbitMQ、Kafka）保持统一的API风格，便于切换和迁移。
+EasyFK RocketMQ消息队列组件基于Apache RocketMQ Spring Boot
+Starter实现，提供了简单易用的消息发送解决方案。该组件与框架内其他MQ组件（RabbitMQ、Kafka）保持统一的API风格，便于切换和迁移。
 
 ### 核心特性
+
 - 📤 **统一API**：与RabbitMQ、Kafka保持一致的CommonMessage消息模型
 - ⏰ **延迟消息**：原生支持任意精度的延迟消息
 - 🔢 **顺序消息**：支持分区顺序消息，保证同一业务的消息顺序消费
@@ -51,14 +54,14 @@ EasyFK RocketMQ消息队列组件基于Apache RocketMQ Spring Boot Starter实现
 └─────────────────────────────────────────────────────────────────────┘
 ```
 
-| 概念 | 说明 |
-|------|------|
-| **NameServer** | 注册中心，管理Broker路由信息 |
-| **Broker** | 消息存储服务器，负责消息的存储和转发 |
-| **Topic** | 消息主题，消息的逻辑分类 |
-| **Tag** | 消息标签，用于同一Topic下的消息过滤 |
-| **Queue** | 消息队列，Topic下的物理分区 |
-| **ConsumerGroup** | 消费者组，同组消费者负载均衡消费 |
+| 概念                | 说明                   |
+|-------------------|----------------------|
+| **NameServer**    | 注册中心，管理Broker路由信息    |
+| **Broker**        | 消息存储服务器，负责消息的存储和转发   |
+| **Topic**         | 消息主题，消息的逻辑分类         |
+| **Tag**           | 消息标签，用于同一Topic下的消息过滤 |
+| **Queue**         | 消息队列，Topic下的物理分区     |
+| **ConsumerGroup** | 消费者组，同组消费者负载均衡消费     |
 
 ## 组件架构
 
@@ -226,15 +229,15 @@ public void sendObjectMessage() {
 
 ### CommonMessage字段说明
 
-| 字段 | 类型 | 必填 | 说明 | RocketMQ映射 |
-|------|------|------|------|--------------|
-| topic | String | 是 | 主题名称 | Topic |
-| data | T | 是 | 消息体数据 | Message Body |
-| tags | String | 否 | 消息标签 | Topic:Tag |
-| messageKey | String | 否 | 业务键（顺序消息） | HashKey |
-| delayTime | Long | 否 | 延迟时间（毫秒） | DelayTimeMills |
-| messageId | String | 否 | 消息ID（自动生成） | Header |
-| sendTimestamp | Long | 否 | 发送时间戳（自动生成） | Header |
+| 字段            | 类型     | 必填 | 说明          | RocketMQ映射     |
+|---------------|--------|----|-------------|----------------|
+| topic         | String | 是  | 主题名称        | Topic          |
+| data          | T      | 是  | 消息体数据       | Message Body   |
+| tags          | String | 否  | 消息标签        | Topic:Tag      |
+| messageKey    | String | 否  | 业务键（顺序消息）   | HashKey        |
+| delayTime     | Long   | 否  | 延迟时间（毫秒）    | DelayTimeMills |
+| messageId     | String | 否  | 消息ID（自动生成）  | Header         |
+| sendTimestamp | Long   | 否  | 发送时间戳（自动生成） | Header         |
 
 ## 配置说明
 
@@ -292,13 +295,13 @@ rocketmq:
 
 ### 配置项详解
 
-| 配置项 | 默认值 | 说明 |
-|--------|--------|------|
-| `enable-rocket` | false | 是否启用RocketMQ组件 |
-| `name-server` | - | NameServer地址，必填 |
-| `producer.group` | - | 生产者组名，必填 |
-| `send-message-timeout` | 3000 | 发送超时时间（毫秒） |
-| `retry-times-when-send-failed` | 2 | 同步发送失败重试次数 |
+| 配置项                            | 默认值   | 说明              |
+|--------------------------------|-------|-----------------|
+| `enable-rocket`                | false | 是否启用RocketMQ组件  |
+| `name-server`                  | -     | NameServer地址，必填 |
+| `producer.group`               | -     | 生产者组名，必填        |
+| `send-message-timeout`         | 3000  | 发送超时时间（毫秒）      |
+| `retry-times-when-send-failed` | 2     | 同步发送失败重试次数      |
 
 ## 消息消费
 
@@ -580,13 +583,13 @@ public class HighThroughputConsumer implements RocketMQListener<String> {
 
 ### 性能优化建议总结
 
-| 优化项 | 建议值 | 说明 |
-|--------|--------|------|
-| send-message-timeout | 3000-5000 | 发送超时时间，网络差时适当增加 |
-| retry-times-when-send-failed | 2-3 | 发送重试次数 |
-| consume-thread-max | 20-64 | 消费线程数，根据CPU核心数调整 |
-| pull-batch-size | 32-100 | 单次拉取消息数，值越大吞吐量越高 |
-| consume-message-batch-max-size | 1-10 | 单次消费消息数 |
+| 优化项                            | 建议值       | 说明               |
+|--------------------------------|-----------|------------------|
+| send-message-timeout           | 3000-5000 | 发送超时时间，网络差时适当增加  |
+| retry-times-when-send-failed   | 2-3       | 发送重试次数           |
+| consume-thread-max             | 20-64     | 消费线程数，根据CPU核心数调整 |
+| pull-batch-size                | 32-100    | 单次拉取消息数，值越大吞吐量越高 |
+| consume-message-batch-max-size | 1-10      | 单次消费消息数          |
 
 ## 最佳实践
 
@@ -720,6 +723,7 @@ public void sendOrderedMessages(String orderId, List<String> events) {
 **问题现象**：消息发送时抛出异常
 
 **排查步骤**：
+
 ```java
 // 1. 检查NameServer是否可用
 // 2. 检查Topic是否存在
@@ -728,6 +732,7 @@ public void sendOrderedMessages(String orderId, List<String> events) {
 ```
 
 **解决方案**：
+
 ```yaml
 rocketmq:
   producer:
@@ -747,6 +752,7 @@ rocketmq:
 **问题现象**：消息堆积，消费者处理缓慢
 
 **解决方案**：
+
 ```java
 @RocketMQMessageListener(
     topic = "HIGH_LOAD_TOPIC",
@@ -758,6 +764,7 @@ rocketmq:
 ### 4. 顺序消息消费乱序
 
 **排查步骤**：
+
 1. 确认发送时使用了同步发送
 2. 确认设置了相同的messageKey
 3. 确认消费者配置了`ConsumeMode.ORDERLY`
@@ -778,6 +785,7 @@ rocketProducer.syncSendMessage(message);  // 必须同步发送
 ### 5. NameServer连接失败
 
 **解决方案**：
+
 ```yaml
 rocketmq:
   # 多个NameServer用分号分隔，提高可用性
@@ -787,6 +795,7 @@ rocketmq:
 ### 6. 延迟消息不生效
 
 **排查步骤**：
+
 1. 确认delayTime单位为毫秒
 2. 确认RocketMQ版本支持任意精度延迟（5.0+），低版本只支持固定延迟级别
 
@@ -799,13 +808,13 @@ rocketmq:
 
 ## 附录：消息类型对比
 
-| 消息类型 | 使用场景 | 配置方式 |
-|----------|----------|----------|
-| **普通消息** | 一般业务场景 | 默认 |
-| **顺序消息** | 需要保证消费顺序 | 设置messageKey + ConsumeMode.ORDERLY |
-| **延迟消息** | 定时任务、超时处理 | 设置delayTime |
-| **广播消息** | 通知所有消费者 | MessageModel.BROADCASTING |
-| **事务消息** | 分布式事务 | 使用RocketMQTemplate |
+| 消息类型     | 使用场景      | 配置方式                               |
+|----------|-----------|------------------------------------|
+| **普通消息** | 一般业务场景    | 默认                                 |
+| **顺序消息** | 需要保证消费顺序  | 设置messageKey + ConsumeMode.ORDERLY |
+| **延迟消息** | 定时任务、超时处理 | 设置delayTime                        |
+| **广播消息** | 通知所有消费者   | MessageModel.BROADCASTING          |
+| **事务消息** | 分布式事务     | 使用RocketMQTemplate                 |
 
 ## 技术支持
 
