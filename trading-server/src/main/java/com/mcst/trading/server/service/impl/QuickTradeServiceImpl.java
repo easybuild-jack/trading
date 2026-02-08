@@ -24,6 +24,7 @@ import com.mcst.vip.api.request.SaveOrderReq;
 import com.mcst.vip.api.response.GetPlanPriceByUserResp;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.annotation.Lazy;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -45,9 +46,11 @@ public class QuickTradeServiceImpl implements IQuickTradeService {
     private IUserValueApi userValueApi;
 
     @Resource
+    @Lazy
     private IVipPlanApi vipPlanApi;
 
     @Resource
+    @Lazy
     private IVipOrderApi vipOrderApi;
 
 

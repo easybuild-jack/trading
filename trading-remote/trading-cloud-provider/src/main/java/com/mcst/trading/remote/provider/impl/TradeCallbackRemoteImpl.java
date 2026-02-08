@@ -6,9 +6,9 @@ import com.mcst.trading.remote.ITradeCallbackRemote;
 import com.mcst.trading.server.service.ITradeCallbackService;
 import jakarta.annotation.Resource;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.ResponseBody;
 
-@RestController
+@ResponseBody
 @RequestMapping("${easyfk.config.remote.trading.base-path:/remote}/trading/callback")
 public class TradeCallbackRemoteImpl implements ITradeCallbackRemote {
 
