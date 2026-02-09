@@ -3,5 +3,5 @@ dependencies {
     api('com.mcst:common-pojo')
     api project(':trading-remote:trading-dubbo-api')
     api project(':trading-server')
-    compileOnly('com.mcst:rpc-dubbo')
+    api('com.mcst:rpc-dubbo')
 }
