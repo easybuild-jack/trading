@@ -19,7 +19,7 @@ import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.ResponseBody;
+import org.springframework.web.bind.annotation.RestController;
 
 /**
  * 快捷交易接口
@@ -29,7 +29,7 @@ import org.springframework.web.bind.annotation.ResponseBody;
  * </p>
  */
 @Tag(name = "快捷交易接口")
-@ResponseBody
+@RestController
 @RequestMapping("/api/trade/quick")
 public class QuickTradeController {
 

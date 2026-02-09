@@ -11,9 +11,9 @@ import com.mcst.trading.remote.IMallTradeRemote;
 import com.mcst.trading.server.service.IMallTradeService;
 import jakarta.annotation.Resource;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.ResponseBody;
+import org.springframework.web.bind.annotation.RestController;
 
-@ResponseBody
+@RestController
 @RequestMapping("${easyfk.config.remote.trading.base-path:/remote}/trading/mall")
 public class MallTradeRemoteImpl implements IMallTradeRemote {
 

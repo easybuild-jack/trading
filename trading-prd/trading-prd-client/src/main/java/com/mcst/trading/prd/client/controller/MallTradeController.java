@@ -18,7 +18,7 @@ import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.ResponseBody;
+import org.springframework.web.bind.annotation.RestController;
 
 /**
  * 商城交易接口
@@ -27,7 +27,7 @@ import org.springframework.web.bind.annotation.ResponseBody;
  * </p>
  */
 @Tag(name = "商城交易接口")
-@ResponseBody
+@RestController
 @RequestMapping("/api/trade/mall")
 public class MallTradeController {
 
