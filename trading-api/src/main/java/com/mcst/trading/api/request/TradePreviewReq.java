@@ -25,15 +25,24 @@ public class TradePreviewReq implements Serializable {
 
     /**
      * 单个下单
+     * 单商品下单，批量商品下单，购物车下单，只能选择一种下单方式
      */
     @Schema(description = "单个下单", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     protected TradeGoods goods;
 
     /**
-     * 批量下单
+     * 批量商品下单
+     * 单商品下单，批量商品下单，购物车下单，只能选择一种下单方式
      */
     @Schema(description = "批量下单", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     protected List<TradeGoods> goodsList;
+
+    /**
+     * 购物车下单
+     * 单商品下单，批量商品下单，购物车下单，只能选择一种下单方式
+     */
+    @Schema(description = "购物车项ID列表", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+    protected List<String> cartItemIds;
 
     /**
      * 收货地址ID

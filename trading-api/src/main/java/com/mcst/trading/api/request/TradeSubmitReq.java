@@ -28,12 +28,6 @@ public class TradeSubmitReq extends TradePreviewReq {
     private String thirdAccount;
 
     /**
-     * 是否从购物车下单
-     */
-    @Schema(description = "是否从购物车下单", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
-    private Boolean fromCart;
-
-    /**
      * 是否使用积分支付，为空表示不使用积分支付
      */
     @Schema(description = "是否使用积分支付", requiredMode = Schema.RequiredMode.NOT_REQUIRED)

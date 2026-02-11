@@ -1,10 +1,10 @@
 package com.mcst.trading.prd.client.controller;
 
 import com.mcst.easyfk.authority.annotation.LoginResource;
-import com.mcst.easyfk.core.builders.BRBuilder;
+import com.mcst.easyfk.core.builders.RRBuilder;
 import com.mcst.easyfk.core.context.UserDataContext;
 import com.mcst.easyfk.core.dto.login.UserData;
-import com.mcst.easyfk.core.dto.response.BaseResult;
+import com.mcst.easyfk.core.dto.response.ResponseResult;
 import com.mcst.trading.api.IMallTradeApi;
 import com.mcst.trading.api.request.TradeCannelReq;
 import com.mcst.trading.api.request.TradePreviewReq;
@@ -38,19 +38,19 @@ public class MallTradeController {
      * 预下单（预结算）
      * <p>
      * 用户点击结算时调用，返回订单金额信息和交易Token
+     * 单个商品下单，批量商品下单，购物车下单，只能选择一种下单方式
      * </p>
      *
      * @param req 预结算请求参数
      * @return 预结算响应数据
      */
     @LoginResource
-    @Operation(summary = "预下单", description = "用户点击结算时调用，返回订单金额信息和交易Token")
+    @Operation(summary = "预下单", description = "用户点击结算时调用，返回订单金额信息和交易Token，单商品下单，批量商品下单，购物车下单，只能选择一种下单方式")
     @PostMapping("/preview")
-    public BaseResult<TradePreviewResp> previewOrder(@RequestBody @Valid TradePreviewReq req) {
+    public ResponseResult<TradePreviewResp> previewOrder(@RequestBody @Valid TradePreviewReq req) {
         UserData userData = UserDataContext.getUserData();
         req.setUserId(userData.getUserId());
-        TradePreviewResp resp = tradeApi.previewOrder(req);
-        return BRBuilder.successResult(resp);
+        return RRBuilder.buildSuccessBody(tradeApi.previewOrder(req));
     }
 
     /**
@@ -63,14 +63,13 @@ public class MallTradeController {
      * @return 确认下单响应数据
      */
     @LoginResource
-    @Operation(summary = "确认下单", description = "用户确认订单信息后调用，创建订单并返回订单号")
+    @Operation(summary = "确认下单", description = "用户确认订单信息后调用，创建订单并返回订单号。单商品下单，批量商品下单，购物车下单，只能选择一种下单方式")
     @PostMapping("/submit")
-    public BaseResult<TradeSubmitResp> submitOrder(@RequestBody @Valid TradeSubmitReq req) {
+    public ResponseResult<TradeSubmitResp> submitOrder(@RequestBody @Valid TradeSubmitReq req) {
         UserData userData = UserDataContext.getUserData();
         req.setUserId(userData.getUserId());
         req.setThirdAccount(userData.getThirdAccount());
-        TradeSubmitResp resp = tradeApi.submitOrder(req);
-        return BRBuilder.successResult(resp);
+        return RRBuilder.buildSuccessBody(tradeApi.submitOrder(req));
     }
 
     /**
@@ -85,10 +84,10 @@ public class MallTradeController {
     @LoginResource
     @Operation(summary = "取消订单", description = "用户取消待支付的订单")
     @PostMapping("/cancel")
-    public BaseResult<?> cancelOrder(@RequestBody @Valid TradeCannelReq req) {
+    public ResponseResult<?> cancelOrder(@RequestBody @Valid TradeCannelReq req) {
         UserData userData = UserDataContext.getUserData();
         req.setUserId(userData.getUserId());
-        return tradeApi.cannelOrderByWaitPay(req);
+        return RRBuilder.buildBodyByBaseResult(tradeApi.cannelOrderByWaitPay(req));
     }
 
 }

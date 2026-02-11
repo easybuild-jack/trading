@@ -13,12 +13,16 @@ import com.mcst.common.vo.payment.PrePaymentVo;
 import com.mcst.easyfk.cache.api.ICacheService;
 import com.mcst.easyfk.core.builders.BEBuilder;
 import com.mcst.easyfk.core.builders.BRBuilder;
+import com.mcst.easyfk.core.dto.request.SearchRequest;
 import com.mcst.easyfk.core.dto.response.BaseResult;
 import com.mcst.easyfk.core.utils.common.EmptyUtil;
 import com.mcst.easyfk.core.utils.common.OrderNoUtil;
+import com.mcst.goods.api.ICartItemApi;
 import com.mcst.goods.api.IGoodsInfoApi;
 import com.mcst.goods.api.dto.GoodsInfoDto;
 import com.mcst.goods.api.dto.GoodsSkuDto;
+import com.mcst.goods.api.request.CartItemReq;
+import com.mcst.goods.api.response.CartItemResp;
 import com.mcst.goods.api.vo.GoodsStockVo;
 import com.mcst.goods.api.vo.OrderGoodsStockOptVo;
 import com.mcst.order.api.IOrderInfoApi;
@@ -32,6 +36,7 @@ import com.mcst.trading.api.request.TradeSubmitReq;
 import com.mcst.trading.api.response.TradePreviewResp;
 import com.mcst.trading.api.response.TradeSubmitResp;
 import com.mcst.trading.api.vo.TradeGoods;
+import com.mcst.trading.api.vo.TradePreviewGoods;
 import com.mcst.trading.server.service.IMallTradeService;
 import com.mcst.trading.server.vo.*;
 import com.mcst.user.api.IUserAddressApi;
@@ -43,10 +48,8 @@ import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 
 import java.math.BigDecimal;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Objects;
-import java.util.Optional;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 import static com.mcst.common.constance.pay.PayConstance.PAYMENT_CACHE_NAMESPACE;
@@ -61,6 +64,8 @@ public class MallTradeServiceImpl implements IMallTradeService {
 
     @Resource
     private IGoodsInfoApi goodsInfoApi;
+    @Resource
+    private ICartItemApi cartItemApi;
 
     @Resource
     private IOrderInfoApi orderInfoApi;
@@ -80,8 +85,22 @@ public class MallTradeServiceImpl implements IMallTradeService {
     @Override
     public TradePreviewResp previewOrder(TradePreviewReq req) {
         TradePreActionResultVo tradePreActionResultVo = tradePreAction(req, false);
+        //构建预览商品信息
+        List<TradePreviewGoods> tradePreviewGoodsList = new ArrayList<>();
+        AtomicInteger totalGoodsCount = new AtomicInteger();
+        if (EmptyUtil.isNotEmpty(tradePreActionResultVo) && EmptyUtil.isNotEmpty(tradePreActionResultVo.getTradingGoodsVoList())) {
+            tradePreActionResultVo.getTradingGoodsVoList().forEach(item -> {
+                String skuName = Optional.ofNullable(item.getGoodsSku()).map(GoodsSkuDto::getGoodsSkuName).orElse(null);
+                ;
+                String coverImg = Optional.ofNullable(item.getGoodsSku()).map(GoodsSkuDto::getCoverImg).orElse(item.getGoodsInfo().getCoverImg());
+                BigDecimal salePrice = Optional.ofNullable(item.getGoodsSku()).map(GoodsSkuDto::getSalePrice).orElse(item.getGoodsInfo().getSalePrice());
+                TradePreviewGoods tradePreviewGoods = TradePreviewGoods.builder().goodsName(item.getGoodsInfo().getGoodsName()).goodsSkuName(skuName).coverImg(coverImg).count(item.getCount()).salePrice(salePrice).totalPrice(salePrice.multiply(BigDecimal.valueOf(item.getCount()))).build();
+                tradePreviewGoodsList.add(tradePreviewGoods);
+                totalGoodsCount.addAndGet(item.getCount());
+            });
+        }
         // 构建返回对象
-        return TradePreviewResp.builder().availableCredit(tradePreActionResultVo.getAvailableCredit()).goodsAmount(tradePreActionResultVo.getOrderAmount().getGoodsAmount()).postageAmount(tradePreActionResultVo.getOrderAmount().getPostageAmount()).discountAmount(tradePreActionResultVo.getOrderAmount().getDiscountAmount()).totalAmount(tradePreActionResultVo.getOrderAmount().getTotalAmount()).actualPayAmount(tradePreActionResultVo.getOrderAmount().getActualPayAmount()).tradeToken(IdUtil.fastSimpleUUID()).build();
+        return TradePreviewResp.builder().totalGoodsCount(totalGoodsCount.get()).goodsList(tradePreviewGoodsList).availableCredit(tradePreActionResultVo.getAvailableCredit()).goodsAmount(tradePreActionResultVo.getOrderAmount().getGoodsAmount()).postageAmount(tradePreActionResultVo.getOrderAmount().getPostageAmount()).discountAmount(tradePreActionResultVo.getOrderAmount().getDiscountAmount()).totalAmount(tradePreActionResultVo.getOrderAmount().getTotalAmount()).actualPayAmount(tradePreActionResultVo.getOrderAmount().getActualPayAmount()).tradeToken(IdUtil.fastSimpleUUID()).build();
     }
 
     @Override
@@ -95,7 +114,6 @@ public class MallTradeServiceImpl implements IMallTradeService {
             throw BEBuilder.exception("请勿请重复提交！");
         }
         this.cacheService.cacheObject(tokenKey, "1", TOKEN_CACHE_TIMEOUT, TRADE_CACHE_NAMESPACE);
-        //List<TradeGoods> goodsList = getListFromReq(req);
         TradePreActionResultVo tradePreActionResultVo = tradePreAction(req, true);
         TradingOrderAmountVo orderAmount = tradePreActionResultVo.getOrderAmount();
         BigDecimal availableCredit = tradePreActionResultVo.getAvailableCredit();
@@ -153,8 +171,8 @@ public class MallTradeServiceImpl implements IMallTradeService {
             // 清除交易Token缓存
             this.cacheService.removeKey(tokenKey, TRADE_CACHE_NAMESPACE);
             //清空购物车
-            if (EmptyUtil.isNotEmpty(req.getFromCart()) && req.getFromCart()) {
-                this.tradeAssistService.clearCart(req.getUserId(), tradingGoodsVoList);
+            if (EmptyUtil.isNotEmpty(req.getCartItemIds())) {
+                this.tradeAssistService.clearCart(req.getCartItemIds());
             }
             // 发送延时取消订单的MQ消息
             this.tradeAssistService.sendDelayCloseOrderMQ(orderNo);
@@ -207,11 +225,11 @@ public class MallTradeServiceImpl implements IMallTradeService {
     private List<TradeGoods> getListFromReq(TradePreviewReq req) {
         TradeGoods goods = req.getGoods();
         List<TradeGoods> goodsList = req.getGoodsList();
-        if (EmptyUtil.isEmpty(goods) && EmptyUtil.isEmpty(goodsList)) {
+        if (EmptyUtil.isEmpty(goods) && EmptyUtil.isEmpty(goodsList) && EmptyUtil.isEmpty(req.getCartItemIds())) {
             throw BEBuilder.exception("商品信息不能为空！");
         }
-        if (EmptyUtil.isNotEmpty(goods) && EmptyUtil.isNotEmpty(goodsList)) {
-            throw BEBuilder.exception("不能同时下单单个和批量商品！");
+        if (EmptyUtil.isNotEmpty(goods) && EmptyUtil.isNotEmpty(goodsList) && EmptyUtil.isNotEmpty(req.getCartItemIds())) {
+            throw BEBuilder.exception("单商品下单，批量商品下单，购物车下单不能同时存在！");
         }
         List<TradeGoods> newGoodsList = new ArrayList<>();
         if (EmptyUtil.isNotEmpty(goods)) {
@@ -219,6 +237,19 @@ public class MallTradeServiceImpl implements IMallTradeService {
         }
         if (EmptyUtil.isNotEmpty(goodsList)) {
             newGoodsList.addAll(goodsList);
+        }
+        if (EmptyUtil.isNotEmpty(req.getCartItemIds())) {
+            Map<String, List<?>> inParam = new HashMap<>();
+            inParam.put("cartItemId", req.getCartItemIds());
+            SearchRequest<CartItemReq> searchRequest = SearchRequest.<CartItemReq>builder().inParams(inParam).build();
+            List<CartItemResp> cartItemList = this.cartItemApi.queryList(searchRequest);
+            if (EmptyUtil.isEmpty(cartItemList)) {
+                throw BEBuilder.exception("购物车数据错误！");
+            }
+            cartItemList.forEach(cartItem -> {
+                TradeGoods tradeGoods = TradeGoods.builder().goodsId(cartItem.getGoodsId()).goodsSkuId(cartItem.getGoodsSkuId()).count(cartItem.getCount()).build();
+                newGoodsList.add(tradeGoods);
+            });
         }
         return newGoodsList;
     }
@@ -279,11 +310,7 @@ public class MallTradeServiceImpl implements IMallTradeService {
         CalculateCouponAmountResultVo calculateCouponAmountResultVo = this.calculateCouponAmount(couponIdList);
         BigDecimal totalAmount = goodsAmount.add(postageAmount);
         BigDecimal actualPayAmount = totalAmount.subtract(calculateCouponAmountResultVo.getDiscountAmount());
-        return TradingOrderAmountVo.builder().goodsAmount(goodsAmount)
-                .postageAmount(postageAmount).discountAmount(calculateCouponAmountResultVo.getDiscountAmount())
-                .totalAmount(totalAmount).actualPayAmount(actualPayAmount)
-                .userCouponId(calculateCouponAmountResultVo.getUserCouponId())
-                .discountName(calculateCouponAmountResultVo.getCouponName()).build();
+        return TradingOrderAmountVo.builder().goodsAmount(goodsAmount).postageAmount(postageAmount).discountAmount(calculateCouponAmountResultVo.getDiscountAmount()).totalAmount(totalAmount).actualPayAmount(actualPayAmount).userCouponId(calculateCouponAmountResultVo.getUserCouponId()).discountName(calculateCouponAmountResultVo.getCouponName()).build();
     }
 
     /**
@@ -386,8 +413,7 @@ public class MallTradeServiceImpl implements IMallTradeService {
      * @return 优惠金额
      */
     private CalculateCouponAmountResultVo calculateCouponAmount(List<String> couponIdList) {
-        CalculateCouponAmountResultVo calculateCouponAmountResultVo = new CalculateCouponAmountResultVo()
-                .setDiscountAmount(BigDecimal.ZERO);
+        CalculateCouponAmountResultVo calculateCouponAmountResultVo = new CalculateCouponAmountResultVo().setDiscountAmount(BigDecimal.ZERO);
         if (EmptyUtil.isEmpty(couponIdList)) {
             return calculateCouponAmountResultVo;
         }
@@ -577,17 +603,7 @@ public class MallTradeServiceImpl implements IMallTradeService {
         CreateOrderReq createOrderReq = CreateOrderReq.builder().orderNo(orderNo).userId(req.getUserId()).dispatchType(dispatchType).payType(payType).payStatus(payStatus).orderSource(OrderSourceEnum.ONLINE_STORE.getCode()) // 线上商城
                 .orderType(OrderTypeEnum.ONLINE.getCode()) // 线上
                 .clientType(Optional.ofNullable(req.getClientType()).orElse(ClientTypeEnum.MINI_PROGRAM.getCode())) // 小程序
-                .merchantId(firstGoods.getMerchantId())
-                .merchantName(firstGoods.getMerchantName()).agentId(firstGoods.getAgentId())
-                .agentName(firstGoods.getAgentName()).userCouponId(orderAmount.getUserCouponId())
-                .discountName(orderAmount.getDiscountName())
-                .goodsAmount(orderAmount.getGoodsAmount())
-                .discountAmount(orderAmount.getDiscountAmount())
-                .postageAmount(orderAmount.getPostageAmount())
-                .totalAmount(orderAmount.getTotalAmount())
-                .actualPayAmount(orderAmount.getActualPayAmount())
-                .discountAfterAmount(orderAmount.getDiscountAfterAmount())
-                .goodsCount(goodsCount).goodsList(goodsItemList).build();
+                .merchantId(firstGoods.getMerchantId()).merchantName(firstGoods.getMerchantName()).agentId(firstGoods.getAgentId()).agentName(firstGoods.getAgentName()).userCouponId(orderAmount.getUserCouponId()).discountName(orderAmount.getDiscountName()).goodsAmount(orderAmount.getGoodsAmount()).discountAmount(orderAmount.getDiscountAmount()).postageAmount(orderAmount.getPostageAmount()).totalAmount(orderAmount.getTotalAmount()).actualPayAmount(orderAmount.getActualPayAmount()).discountAfterAmount(orderAmount.getDiscountAfterAmount()).goodsCount(goodsCount).goodsList(goodsItemList).build();
 
         BaseResult<CreateOrderResp> result = this.orderInfoApi.createOrder(createOrderReq);
         if (!result.getSuccess()) {

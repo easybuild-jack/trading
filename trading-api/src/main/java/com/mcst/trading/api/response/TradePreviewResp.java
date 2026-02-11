@@ -1,5 +1,6 @@
 package com.mcst.trading.api.response;
 
+import com.mcst.trading.api.vo.TradePreviewGoods;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -8,6 +9,7 @@ import lombok.NoArgsConstructor;
 
 import java.io.Serializable;
 import java.math.BigDecimal;
+import java.util.List;
 
 @Data
 @Builder
@@ -63,5 +65,18 @@ public class TradePreviewResp implements Serializable {
      */
     @Schema(description = "可用积分")
     private BigDecimal availableCredit;
+
+    /**
+     * 商品列表
+     */
+    @Schema(description = "商品列表")
+    private List<TradePreviewGoods> goodsList;
+
+    /**
+     * 商品总数量
+     */
+    @Schema(description = "商品总数量")
+    private Integer totalGoodsCount;
+
 
 }

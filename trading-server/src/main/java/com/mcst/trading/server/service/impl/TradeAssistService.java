@@ -4,9 +4,7 @@ import com.mcst.easyfk.core.utils.common.EmptyUtil;
 import com.mcst.easyfk.mq.common.message.CommonMessage;
 import com.mcst.easyfk.mq.rocket.producer.RocketProducer;
 import com.mcst.goods.api.ICartItemApi;
-import com.mcst.goods.api.dto.GoodsInfoDto;
 import com.mcst.goods.api.request.OrderCleanCart;
-import com.mcst.trading.server.vo.TradingGoodsVo;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Lazy;
@@ -29,18 +27,14 @@ public class TradeAssistService {
     /**
      * 下单成功后清空购物车
      *
-     * @param userId             用户ID
-     * @param tradingGoodsVoList 购物车商品列表
+     * @param cartItemIds 购物车商品ID列表
      */
     @Async("asyncTaskExecutor")
-    public void clearCart(String userId, List<TradingGoodsVo> tradingGoodsVoList) {
-        if (EmptyUtil.isEmpty(tradingGoodsVoList)) {
+    public void clearCart(List<String> cartItemIds) {
+        if (EmptyUtil.isEmpty(cartItemIds)) {
             return;
         }
-        List<String> goodsIds = tradingGoodsVoList.stream().map(TradingGoodsVo::getGoodsInfo).map(GoodsInfoDto::getGoodsId).distinct().toList();
-        String merchantId = tradingGoodsVoList.stream().map(TradingGoodsVo::getGoodsInfo).map(GoodsInfoDto::getMerchantId).distinct().findFirst().orElse(null);
-        OrderCleanCart orderCleanCart = OrderCleanCart.builder().merchantId(merchantId)
-                .userId(userId).goodsIds(goodsIds).build();
+        OrderCleanCart orderCleanCart = OrderCleanCart.builder().cartItemIds(cartItemIds).build();
         cartItemApi.orderCleanCart(orderCleanCart);
     }
 
