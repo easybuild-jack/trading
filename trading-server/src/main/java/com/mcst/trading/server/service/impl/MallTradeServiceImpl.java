@@ -190,7 +190,7 @@ public class MallTradeServiceImpl implements IMallTradeService {
     public BaseResult<?> cannelOrderByWaitPay(TradeCannelReq req) {
         TradingOrderInfoVo tradingOrderInfoVo = this.cacheService.queryByKey(TRADE_MALL_ORDER_PREFIX + req.getOrderNo(), TRADE_CACHE_NAMESPACE);
         if (EmptyUtil.isEmpty(tradingOrderInfoVo)) {
-            return BRBuilder.failResult("不存在待支付的订单！");
+            return BRBuilder.failResult().setMsg("不存在待支付的订单！");
         }
         CancelOrderReq cancelOrderReq = CancelOrderReq.builder().orderNo(req.getOrderNo()).userId(req.getUserId()).cancelRemark(req.getCancelReason()).build();
         BaseResult<?> cancelResult = this.orderInfoApi.cancelOrder(cancelOrderReq);
