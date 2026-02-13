@@ -1,7 +1,6 @@
 package com.mcst.trading.api.request;
 
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.validation.constraints.NotBlank;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -23,11 +22,10 @@ public class TradeCannelReq implements Serializable {
     private String userId;
 
     /**
-     * 订单号
+     * 订单ID
      */
-    @Schema(description = "订单号", requiredMode = Schema.RequiredMode.REQUIRED)
-    @NotBlank(message = "订单号不能为空")
-    private String orderNo;
+    @Schema(description = "订单ID，可选，用户页面手动取消")
+    private String orderId;
 
     /**
      * 取消原因

@@ -23,24 +23,24 @@ public class OrderTimeoutCloseConsumer implements RocketMQListener<String> {
     private IMallTradeService mallTradeService;
 
     @Override
-    public void onMessage(String orderNo) {
-        if (EmptyUtil.isEmpty(orderNo)) {
-            log.warn("收到订单超时关闭消息，但订单号为空");
+    public void onMessage(String orderId) {
+        if (EmptyUtil.isEmpty(orderId)) {
+            log.warn("收到订单超时关闭消息，但订单ID为空");
             return;
         }
-        log.debug("收到订单超时关闭消息，orderNo={}", orderNo);
+        log.debug("收到订单超时关闭消息，orderId={}", orderId);
         try {
             // 构建取消订单请求
-            TradeCannelReq cancelReq = TradeCannelReq.builder().orderNo(orderNo).cancelReason("订单超时未支付，系统自动取消").build();
+            TradeCannelReq cancelReq = TradeCannelReq.builder().orderId(orderId).cancelReason("订单超时未支付，系统自动取消").build();
             // 调用取消订单方法
             BaseResult<?> result = mallTradeService.cannelOrderByWaitPay(cancelReq);
             if (result.getSuccess()) {
-                log.debug("订单超时自动取消成功，orderNo={}", orderNo);
+                log.debug("订单超时自动取消成功，orderId={}", orderId);
             } else {
-                log.warn("订单超时自动取消失败，orderNo={}, msg={}", orderNo, result.getMsg());
+                log.warn("订单超时自动取消失败，orderId={}, msg={}", orderId, result.getMsg());
             }
         } catch (Exception e) {
-            log.error("处理订单超时关闭消息异常，orderNo={}", orderNo, e);
+            log.error("处理订单超时关闭消息异常，orderId={}", orderId, e);
         }
     }
 }

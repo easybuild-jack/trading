@@ -22,6 +22,18 @@ public class TradingOrderInfoVo implements Serializable {
      */
     private String userId;
 
+
+    /**
+     * 订单ID
+     */
+    private String orderId;
+
+
+    /**
+     * 订单编号
+     */
+    private String orderNo;
+
     /**
      * 用户优惠券信息列表
      */
