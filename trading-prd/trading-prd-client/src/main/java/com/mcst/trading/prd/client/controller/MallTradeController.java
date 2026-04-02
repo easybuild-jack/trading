@@ -68,6 +68,8 @@ public class MallTradeController {
     public ResponseResult<TradeSubmitResp> submitOrder(@RequestBody @Valid TradeSubmitReq req) {
         UserData userData = UserDataContext.getUserData();
         req.setUserId(userData.getUserId());
+        req.setUserPhone(userData.getPhone());
+        req.setUserName(userData.getName());
         req.setThirdAccount(userData.getThirdAccount());
         return RRBuilder.buildSuccessBody(tradeApi.submitOrder(req));
     }

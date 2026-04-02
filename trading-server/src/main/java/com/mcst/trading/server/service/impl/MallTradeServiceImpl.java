@@ -622,24 +622,19 @@ public class MallTradeServiceImpl implements IMallTradeService {
     private CreateOrderResp createTradeOrder(TradeSubmitReq req, String orderNo, List<TradingGoodsVo> tradingGoodsVoList, TradingOrderAmountVo orderAmount) {
         // 获取商家信息（取第一个商品的商家信息）
         GoodsInfoDto firstGoods = tradingGoodsVoList.getFirst().getGoodsInfo();
-
         // 构建商品列表
         List<OrderGoodsItem> goodsItemList = this.convertToOrderGoodsItemList(tradingGoodsVoList);
-
         // 计算商品总数量
         int goodsCount = tradingGoodsVoList.stream().mapToInt(TradingGoodsVo::getCount).sum();
-
         // 判断支付状态和支付类型
         boolean useCredit = EmptyUtil.isNotEmpty(req.getUseCredit()) && req.getUseCredit();
         Integer payStatus = isMack ? PayStatusEnum.PAID.getValue() : useCredit ? PayStatusEnum.PAID.getValue() : PayStatusEnum.WAITING.getValue(); // 积分支付已支付，在线支付待支付
         String payType = useCredit ? PayTypeEnum.CREDIT.getCode() : PayTypeEnum.WECHAT.getCode(); // 默认微信支付
-
         // 判断配送方式
         Integer dispatchType = this.determineDispatchType(req);
-
-
         // 构建创建订单请求
-        CreateOrderReq createOrderReq = CreateOrderReq.builder().orderNo(orderNo).userId(req.getUserId()).dispatchType(dispatchType).payType(payType).payStatus(payStatus).orderSource(OrderSourceEnum.ONLINE_STORE.getCode()) // 线上商城
+        CreateOrderReq createOrderReq = CreateOrderReq.builder().orderNo(orderNo).userId(req.getUserId())
+                .userThirdAccount(req.getUserThirdAccount()).userPhone(req.getUserPhone()).userName(req.getUserName()).dispatchType(dispatchType).payType(payType).payStatus(payStatus).orderSource(OrderSourceEnum.ONLINE_STORE.getCode()) // 线上商城
                 .orderType(OrderTypeEnum.ONLINE.getCode()) // 线上
                 .clientType(Optional.ofNullable(req.getClientType()).orElse(ClientTypeEnum.MINI_PROGRAM.getCode())) // 小程序
                 .merchantId(firstGoods.getMerchantId()).merchantName(firstGoods.getMerchantName()).agentId(firstGoods.getAgentId()).agentName(firstGoods.getAgentName()).userCouponId(orderAmount.getUserCouponId()).discountName(orderAmount.getDiscountName()).goodsAmount(orderAmount.getGoodsAmount()).discountAmount(orderAmount.getDiscountAmount()).postageAmount(orderAmount.getPostageAmount()).totalAmount(orderAmount.getTotalAmount()).actualPayAmount(orderAmount.getActualPayAmount()).discountAfterAmount(orderAmount.getDiscountAfterAmount()).goodsCount(goodsCount).goodsList(goodsItemList).build();

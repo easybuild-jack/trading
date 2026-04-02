@@ -22,6 +22,22 @@ public class TradePreviewReq implements Serializable {
      */
     @Schema(description = "用户ID", hidden = true)
     protected String userId;
+    /**
+     * 用户手机号
+     */
+    @Schema(description = "用户手机号", hidden = true)
+    protected String userPhone;
+    /**
+     * 用户名
+     */
+    @Schema(description = "用户名", hidden = true)
+    protected String userName;
+
+    /**
+     * 用户第三方账号
+     */
+    @Schema(description = "用户第三方账号", hidden = true)
+    protected String userThirdAccount;
 
     /**
      * 单个下单
