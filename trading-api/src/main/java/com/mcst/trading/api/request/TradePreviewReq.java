@@ -57,10 +57,23 @@ public class TradePreviewReq implements Serializable {
     protected String pickupLocationId;
 
     /**
+     * 提货地点ID
+     */
+    @Schema(description = "提货地点名称", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+    protected String pickupLocationName;
+
+    /**
      * 货柜ID
      */
     @Schema(description = "货柜ID", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     protected String containerId;
+
+
+    /**
+     * 货柜ID
+     */
+    @Schema(description = "货柜ID", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+    protected String containerName;
 
     /**
      * 优惠券ID列表
